@@ -1,0 +1,97 @@
+
+- insert:
+    # 设置页 UI 行：只挂 client.js，关闭它只隐藏设置页，不卸载设置服务。
+    - id: freehand-like-settings
+      name: dsh-preset-freehand-like
+    # 预设与设置服务行：读取上一行的 config，提供 freehandLikeSettings 并注册 preset。
+    - id: preset-freehand-like
+      name: dsh-preset-freehand-like/preset
+      config:
+        id: freehand-like
+        name: 仿 Freehand 模式
+        description: >-
+          原生 Shell（含后台 jobs）、read_image 与按需 MCP 加载器；系统提示词、
+          skills、水位与完整输出日志由插件受控注入，不依赖第三方 bundle。
+        order: 10
+        plugins:
+          - id: freehand-like-prompt
+            name: dsh-preset-freehand-like/prompt
+            config:
+              basePrompt: null
+
+          - id: freehand-like-gate
+            name: dsh-preset-freehand-like/gate
+            config:
+              allowLoadTools: true
+              loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: false
+              readImage: true
+              write: false
+              edit: false
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: freehand-like-compaction
+                name: dsh-preset-freehand-like/compaction
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+            config:
+              enableRunInBackground: true
+              promoteOnTimeout: true
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+            config:
+              enableRunInBackground: true
+              promoteOnTimeout: true
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-registry-native
+            name: '@deepseek-ai/dsh-tool-registry-native'
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+            config:
+              refreshIntervalMs: 600000
+
+          - id: freehand-like-meter
+            name: dsh-preset-freehand-like/meter
+            config:
+              enabled: true
+              includeContextWindow: true
+              includeCacheWrite: false
+
+          - id: freehand-like-skills
+            name: dsh-preset-freehand-like/skills
+            config:
+              enabled: true
+              maxDescriptionChars: 500
+              slashInvocation: true
+
+          - id: freehand-like-output-log
+            name: dsh-preset-freehand-like/output-log
+            config:
+              enabled: true

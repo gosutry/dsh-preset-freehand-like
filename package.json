@@ -1,0 +1,62 @@
+{
+  "name": "dsh-preset-freehand-like",
+  "version": "0.1.0",
+  "description": "仿 Freehand 模式（freehand-like）Agent preset：原生 Shell 与后台 jobs、read_image、按需 MCP 加载器、受控提示词/skills/水位、完整输出日志，以及可配置压缩点与日志清理的设置页。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./prompt": "./lib/prompt.js",
+    "./preset": "./lib/preset.js",
+    "./gate": "./lib/gate.js",
+    "./meter": "./lib/meter.js",
+    "./skills": "./lib/skills.js",
+    "./locale/*.json": "./locale/*.json",
+    "./preset/locale/*.json": "./locale/preset/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./output-log": "./lib/output-log.js",
+    "./client": "./client.js",
+    "./compaction": "./lib/compaction.js"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "LICENSE",
+    "locale"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-preset",
+    "dsh-agent-preset",
+    "freehand-like",
+    "minimal"
+  ],
+  "license": "MIT",
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <1.0.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis-plugin-include": ">=1.2.0 <2.0.0-0",
+    "@deepseek-ai/dsh": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-scope": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-skill": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/schemastery": ">=3.20.0 <4.0.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  }
+}
