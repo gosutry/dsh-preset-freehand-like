@@ -1,5 +1,5 @@
 {
   "meta": {
-    "description": "Interface da página de configurações; desativá-la apenas oculta a interface, as configurações continuam valendo"
+    "description": "Preset de agente Freehand-like: Shell nativo e jobs em segundo plano, read_image, carregadores MCP sob demanda, prompt/skills/medidor de tokens controlados, log completo de saídas e página de configurações para limites de compactação e limpeza de logs."
   }
 }

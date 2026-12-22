@@ -1,0 +1,5 @@
+{
+  "meta": {
+    "description": "Interface de la page de paramètres ; la désactiver masque seulement l’interface, les paramètres restent appliqués"
+  }
+}

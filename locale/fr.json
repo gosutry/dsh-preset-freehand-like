@@ -1,5 +1,5 @@
 {
   "meta": {
-    "description": "Interface de la page de paramètres ; la désactiver masque seulement l’interface, les paramètres restent appliqués"
+    "description": "Preset d'agent Freehand-like : Shell natif et jobs en arrière-plan, read_image, chargeurs MCP à la demande, prompt/skills/jauges de tokens contrôlés, journalisation complète des sorties, et page de paramètres pour les seuils de compaction et le nettoyage des journaux."
   }
 }

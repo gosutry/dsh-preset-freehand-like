@@ -1,5 +1,5 @@
 {
   "meta": {
-    "description": "设置页 UI；关闭仅隐藏界面，不影响设置生效"
+    "description": "仿 Freehand 模式（freehand-like）Agent preset：原生 Shell 与后台 jobs、read_image、按需 MCP 加载器、受控提示词/skills/水位、完整输出日志，以及可配置压缩点与日志清理的设置页。"
   }
 }

@@ -1,11 +1,8 @@
 
 - insert:
-    # 设置页 UI 行：只挂 client.js，关闭它只隐藏设置页，不卸载设置服务。
-    - id: freehand-like-settings
-      name: dsh-preset-freehand-like
-    # 预设与设置服务行：读取上一行的 config，提供 freehandLikeSettings 并注册 preset。
+    # 插件本体（包根入口）：提供设置服务并注册 freehand-like preset。
     - id: preset-freehand-like
-      name: dsh-preset-freehand-like/preset
+      name: dsh-preset-freehand-like
       config:
         id: freehand-like
         name: 仿 Freehand 模式
@@ -25,6 +22,16 @@
               allowLoadTools: true
               loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
 
+          # 预设层 shell：与 minimal 的 Windows 约定一致，Windows 默认开 pwsh、关 bash；
+          # 顶层可另行开 bash；DSH 会把顶层与预设层实际注册的工具合并。
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
@@ -43,20 +50,6 @@
                 name: dsh-preset-freehand-like/compaction
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
-
-          - id: tool-bash
-            name: '@deepseek-ai/dsh-tool-bash'
-            disabled: !!js process.platform === 'win32'
-            config:
-              enableRunInBackground: true
-              promoteOnTimeout: true
-
-          - id: tool-pwsh
-            name: '@deepseek-ai/dsh-tool-pwsh'
-            disabled: !!js process.platform !== 'win32'
-            config:
-              enableRunInBackground: true
-              promoteOnTimeout: true
 
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
@@ -95,3 +88,6 @@
             name: dsh-preset-freehand-like/output-log
             config:
               enabled: true
+    # 设置页 UI 子项：仅承载设置行策略；关闭后浏览器侧不再注册设置页，不影响 preset。
+    - id: freehand-like-settings
+      name: dsh-preset-freehand-like/settings

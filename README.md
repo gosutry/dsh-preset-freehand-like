@@ -4,15 +4,15 @@ DSH 的“仿 Freehand 模式”Agent preset。提供原生 Shell 与后台 jobs
 
 ## 功能
 
-- **Agent preset `freehand-like`**：原生 `bash` / `pwsh`、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。
+- **Agent preset `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。预设自身按平台声明 `tool-bash` / `tool-pwsh`，并与 profile 顶层已启用的 shell 注册共同生效。
 - **设置页与服务解耦**：`freehand-like-settings` 行只承载 Web 设置页 UI；关闭它只隐藏设置页，`preset-freehand-like` 行仍读取该行配置并让设置生效。
 - **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段与 MCP 工具说明段。
-- **工具门禁**：从预设加载器树推导基础工具白名单，并额外放行匹配 `loaderPattern` 的 MCP 按需加载器；agent 创建或工具变化时重新施加 `tools.restrict`。
+- **工具门禁**：从预设加载器树推导基础工具（`read_image` / `job_*`），合并顶层与当前 preset 作用域实际注册的 shell 工具名（集合去重，不写死 `bash` / `pwsh`），再额外放行匹配 `loaderPattern` 的 MCP 按需加载器；agent 创建或工具变化时重新施加 `tools.restrict`。
 - **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行（宿主在 pre-step 之后才落盘的运行上下文也会紧跟补一条），同一批消息只注入一条，同时去重技能目录、技能调用和 agent instructions。
 - **Skills**：自动注入可用技能目录，内容变化时才更新；支持 `/skill-name` 斜杠展开。
-- **完整输出日志**：把 `bash` / `pwsh` 作业的完整输出写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在工具结果中附加日志路径。
+- **完整输出日志**：按同一套“顶层 + 当前 preset 作用域”的 shell 实际注册名识别作业，把完整输出写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在工具结果中附加日志路径。
 - **压缩设置**：自动压缩开关、触发比例、安全余量、保留比例/固定 token、摘要输出上限、摘要模型、重试次数，以及按模型覆盖。
-- **设置页与清理**：Web 设置分区可视化上下文预算；清理接口只删除本插件生成的日志，并跳过仍在写入的活动文件。
+- **设置页与清理**：Web 设置分区可视化上下文预算；清理接口只处理插件登记输出目录中的 `<session>/jobs/*.log` 文件，并跳过仍在写入的活动文件。
 
 ## 环境要求
 
@@ -39,6 +39,8 @@ npm pack
 ## 配置
 
 `cordis.patch.yml` 会插入两个组件行：`freehand-like-settings`（仅设置页 UI）与 `preset-freehand-like`（Agent preset，同时承载设置服务与 HTTP API）。关闭前者只隐藏设置页，不影响后者读取配置。
+
+`freehand-like` 预设自身也声明 `tool-bash` / `tool-pwsh`，条件与官方模式一致：Windows 默认启用 `tool-pwsh`、禁用 `tool-bash`，其它平台相反。DSH 会把顶层已启用的 shell 工具与当前 preset 自己注册的 shell 工具合并（同名时作用域更近者覆盖）；插件的 `shell-registry` 记录实际注册出来的 `tool.name`，gate 与 output-log 都按这个名字集合处理，不按包名猜名。
 
 ```yaml
 # 提示词
@@ -103,12 +105,13 @@ freehand-like-output-log:
 | `lib/settings-service.js` | 设置读取/校验、热更新、模型查询、路由挂载 |
 | `lib/prompt.js` | 人设前缀加载与系统提示词裁剪 |
 | `lib/gate.js` | 工具白名单推导与 `tools.restrict` 门禁 |
+| `lib/shell-registry.js` | 记录顶层与各 preset 作用域实际注册的 shell 工具名；gate / output-log 共用 |
 | `lib/compaction.js` | 继承官方压缩引擎并接入实时设置 |
 | `lib/official-compaction.js` | 用官方引擎解析默认压缩配置 |
 | `lib/preset-agents.js` | 判断 agent 是否属于当前 preset scope |
 | `lib/meter.js` | token 水位注入与重复上下文清理 |
 | `lib/skills.js` | 技能目录注入与 `/skill-name` 展开 |
-| `lib/output-log.js` | 作业完整输出落盘与结果路径提示 |
+| `lib/output-log.js` | 按作用域 shell 实际注册名识别作业，完整输出落盘并提示结果路径 |
 | `lib/log-cleanup.js` | 日志扫描、清理与活动文件保护 |
 | `lib/settings-schema.js` | 设置表单 Schemastery schema |
 | `lib/settings.js` | 设置读取、校验与解析 |
@@ -118,10 +121,11 @@ freehand-like-output-log:
 
 ## 安全边界
 
-- 工具门禁只放行预设树中启用的基础工具和匹配 `loaderPattern` 的加载器。
-- 清理日志只匹配 `bash-*.log` / `pwsh-*.log`，不删除会话、设置、skills 或其他缓存。
+- 工具门禁只放行预设树基础工具、顶层与当前 preset 作用域内实际注册的 shell 工具名，以及匹配 `loaderPattern` 的 MCP 加载器；不按包名映射工具名。
+- 门禁通过 `tools.restrict` 约束继承工具；宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
+- 日志清理只处理插件登记输出目录下 `<session>/jobs/*.log` 命名的文件，不删除会话、设置、skills 或其他目录。
 - 活动日志通过 `registerActiveLog` 登记，清理时跳过。
-- `/clear-logs` 拒绝跨站请求。
+- `/freehand-like-settings/clear-logs` 拒绝跨站请求。
 
 ## 开发检查
 

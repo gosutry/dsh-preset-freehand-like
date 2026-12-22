@@ -39,7 +39,6 @@ window.__ModuleLoader__.load({
     const NS = 'settings.freehandLike'
     const ROW_ID = 'freehand-like-settings'
     const ROUTE = '/freehand-like-settings'
-    const PRESET_ID = 'freehand-like'
 
     const DANGER = 'var(--dsw-alias-state-error-primary, #b42318)'
     const SUCCESS = 'var(--dsw-alias-state-success-primary, #1a7f37)'
@@ -59,6 +58,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "窗口信息不可用",
       "previewNoRoom": "容量不足，无法压缩",
       "previewModelUnavailable": "模型不可用",
+      "followCustom": "跟随自定义",
       "thresholdRatio": "触发比例 (%)",
       "headroomTokens": "安全余量 (tokens)",
       "retainRatio": "原文保留比例 (%)",
@@ -74,10 +74,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "还没有单模型覆盖。",
       "policyScheme": "压缩方案",
       "chooseModel": "选择模型…",
-      "manualEntry": "手动输入…",
-      "chooseFromList": "从列表选择",
-      "provider": "服务商",
-      "modelId": "模型 ID",
       "edit": "编辑",
       "collapse": "收起",
       "remove": "移除",
@@ -157,6 +153,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Window metadata unavailable",
       "previewNoRoom": "No room left for compaction",
       "previewModelUnavailable": "Model unavailable",
+      "followCustom": "Follow custom",
       "thresholdRatio": "Trigger ratio (%)",
       "headroomTokens": "Safety headroom (tokens)",
       "retainRatio": "Verbatim retention ratio (%)",
@@ -172,10 +169,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "No per-model overrides yet.",
       "policyScheme": "Compaction scheme",
       "chooseModel": "Choose a model…",
-      "manualEntry": "Manual entry…",
-      "chooseFromList": "Choose from list",
-      "provider": "Provider",
-      "modelId": "Model ID",
       "edit": "Edit",
       "collapse": "Collapse",
       "remove": "Remove",
@@ -255,6 +248,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "ウィンドウ情報を利用できません",
       "previewNoRoom": "容量不足のため圧縮できません",
       "previewModelUnavailable": "モデルを利用できません",
+      "followCustom": "カスタム設定に従う",
       "thresholdRatio": "トリガー比率 (%)",
       "headroomTokens": "安全余量 (tokens)",
       "retainRatio": "原文保持比率 (%)",
@@ -270,10 +264,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "モデル別の上書きはまだありません。",
       "policyScheme": "圧縮設定",
       "chooseModel": "モデルを選択…",
-      "manualEntry": "手動入力…",
-      "chooseFromList": "リストから選択",
-      "provider": "プロバイダー",
-      "modelId": "モデル ID",
       "edit": "編集",
       "collapse": "閉じる",
       "remove": "削除",
@@ -353,6 +343,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Fensterinformationen nicht verfügbar",
       "previewNoRoom": "Kein Platz für Kompression",
       "previewModelUnavailable": "Modell nicht verfügbar",
+      "followCustom": "Benutzerdefiniert folgen",
       "thresholdRatio": "Auslöseanteil (%)",
       "headroomTokens": "Sicherheitsreserve (tokens)",
       "retainRatio": "Anteil unveränderter Inhalte (%)",
@@ -368,10 +359,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "Noch keine modellspezifischen Überschreibungen.",
       "policyScheme": "Kompressionsschema",
       "chooseModel": "Modell auswählen…",
-      "manualEntry": "Manuelle Eingabe…",
-      "chooseFromList": "Aus Liste wählen",
-      "provider": "Anbieter",
-      "modelId": "Modell-ID",
       "edit": "Bearbeiten",
       "collapse": "Einklappen",
       "remove": "Entfernen",
@@ -451,6 +438,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Informations de fenêtre indisponibles",
       "previewNoRoom": "Espace insuffisant pour compresser",
       "previewModelUnavailable": "Modèle indisponible",
+      "followCustom": "Suivre la personnalisation",
       "thresholdRatio": "Ratio de déclenchement (%)",
       "headroomTokens": "Marge de sécurité (tokens)",
       "retainRatio": "Ratio de rétention du texte (%)",
@@ -466,10 +454,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "Aucune personnalisation par modèle pour l’instant.",
       "policyScheme": "Schéma de compression",
       "chooseModel": "Choisir un modèle…",
-      "manualEntry": "Saisie manuelle…",
-      "chooseFromList": "Choisir dans la liste",
-      "provider": "Fournisseur",
-      "modelId": "ID du modèle",
       "edit": "Modifier",
       "collapse": "Réduire",
       "remove": "Supprimer",
@@ -549,6 +533,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Información de ventana no disponible",
       "previewNoRoom": "No queda espacio para comprimir",
       "previewModelUnavailable": "Modelo no disponible",
+      "followCustom": "Seguir personalizado",
       "thresholdRatio": "Proporción de disparo (%)",
       "headroomTokens": "Margen de seguridad (tokens)",
       "retainRatio": "Proporción de retención literal (%)",
@@ -564,10 +549,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "Aún no hay anulaciones por modelo.",
       "policyScheme": "Esquema de compresión",
       "chooseModel": "Elegir un modelo…",
-      "manualEntry": "Entrada manual…",
-      "chooseFromList": "Elegir de la lista",
-      "provider": "Proveedor",
-      "modelId": "ID del modelo",
       "edit": "Editar",
       "collapse": "Contraer",
       "remove": "Eliminar",
@@ -647,6 +628,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Informações da janela indisponíveis",
       "previewNoRoom": "Sem espaço para compactar",
       "previewModelUnavailable": "Modelo indisponível",
+      "followCustom": "Seguir personalizado",
       "thresholdRatio": "Proporção de gatilho (%)",
       "headroomTokens": "Margem de segurança (tokens)",
       "retainRatio": "Proporção de retenção literal (%)",
@@ -662,10 +644,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "Ainda não há substituições por modelo.",
       "policyScheme": "Esquema de compactação",
       "chooseModel": "Escolher um modelo…",
-      "manualEntry": "Entrada manual…",
-      "chooseFromList": "Escolher da lista",
-      "provider": "Provedor",
-      "modelId": "ID do modelo",
       "edit": "Editar",
       "collapse": "Recolher",
       "remove": "Remover",
@@ -745,6 +723,7 @@ window.__ModuleLoader__.load({
       "previewUnavailable": "Данные окна недоступны",
       "previewNoRoom": "Недостаточно места для сжатия",
       "previewModelUnavailable": "Модель недоступна",
+      "followCustom": "Следовать настройкам модели",
       "thresholdRatio": "Доля срабатывания (%)",
       "headroomTokens": "Запас безопасности (tokens)",
       "retainRatio": "Доля сохранённого текста (%)",
@@ -760,10 +739,6 @@ window.__ModuleLoader__.load({
       "noPolicies": "Переопределений для моделей пока нет.",
       "policyScheme": "Схема сжатия",
       "chooseModel": "Выбрать модель…",
-      "manualEntry": "Ввести вручную…",
-      "chooseFromList": "Выбрать из списка",
-      "provider": "Провайдер",
-      "modelId": "ID модели",
       "edit": "Изменить",
       "collapse": "Свернуть",
       "remove": "Удалить",
@@ -928,6 +903,7 @@ window.__ModuleLoader__.load({
   background-repeat: no-repeat;
 }
 .fh-select.is-default { color: var(--fh-text-3); }
+.fh-input.is-default { color: var(--fh-text-3); }
 .fh-select option { color: var(--fh-text); background: var(--fh-bg-2); }
 .fh-input::placeholder { color: var(--fh-text-3); opacity: 1; }
 .fh-input:focus, .fh-select:focus {
@@ -1207,7 +1183,6 @@ window.__ModuleLoader__.load({
       return {
         provider: typeof source.provider === 'string' ? source.provider : '',
         model: typeof source.model === 'string' ? source.model : '',
-        manual: false,
         thresholdRatio: hasOwnValue(source, 'thresholdRatio') ? safeRatioText(source.thresholdRatio) : '',
         headroomTokens: hasOwnValue(source, 'headroomTokens') ? safeIntText(source.headroomTokens) : '',
         retainRatio: hasOwnValue(source, 'retainRatio') ? safeRatioText(source.retainRatio) : '',
@@ -1220,12 +1195,11 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** 新建一条空的模型覆盖草稿；manual 表示手动输入模型。 */
-    function emptyPolicyDraft(manual) {
+    /** 新建一条空的模型覆盖草稿。 */
+    function emptyPolicyDraft() {
       return {
         provider: '',
         model: '',
-        manual: manual === true,
         thresholdRatio: '',
         headroomTokens: '',
         retainRatio: '',
@@ -1338,12 +1312,12 @@ window.__ModuleLoader__.load({
       const ratioRaw = trim(draft.retainRatio)
       const tokensRaw = trim(draft.retainTokens)
       let retention
-      if (ratioRaw !== '') {
-        const parsed = loosePercent(ratioRaw)
-        retention = parsed === undefined ? retentionFromDefaults(defaults) : { mode: 'ratio', ratio: parsed }
-      } else if (tokensRaw !== '') {
+      if (tokensRaw !== '') {
         const parsed = looseInt(tokensRaw)
         retention = parsed === undefined ? retentionFromDefaults(defaults) : { mode: 'tokens', tokens: parsed }
+      } else if (ratioRaw !== '') {
+        const parsed = loosePercent(ratioRaw)
+        retention = parsed === undefined ? retentionFromDefaults(defaults) : { mode: 'ratio', ratio: parsed }
       } else {
         retention = retentionFromDefaults(defaults)
       }
@@ -1380,12 +1354,12 @@ window.__ModuleLoader__.load({
       const ratioRaw = trim(row.retainRatio)
       const tokensRaw = trim(row.retainTokens)
       let retention
-      if (ratioRaw !== '') {
-        const parsed = loosePercent(ratioRaw)
-        retention = parsed === undefined ? global.retention : { mode: 'ratio', ratio: parsed }
-      } else if (tokensRaw !== '') {
+      if (tokensRaw !== '') {
         const parsed = looseInt(tokensRaw)
         retention = parsed === undefined ? global.retention : { mode: 'tokens', tokens: parsed }
+      } else if (ratioRaw !== '') {
+        const parsed = loosePercent(ratioRaw)
+        retention = parsed === undefined ? global.retention : { mode: 'ratio', ratio: parsed }
       } else {
         retention = global.retention
       }
@@ -1506,6 +1480,14 @@ window.__ModuleLoader__.load({
       })
     }
 
+    /** 判断自定义模型覆盖是否与目标模型完全相同（provider + model）。 */
+    function policyMatchesTarget(row, target) {
+      return isPlainObject(row) && target !== null && typeof target === 'object'
+        && typeof row.provider === 'string' && typeof row.model === 'string'
+        && typeof target.provider === 'string' && typeof target.model === 'string'
+        && row.provider === target.provider && row.model === target.model
+    }
+
     /** 在模型目录中按 provider + model 精确查找。 */
     function findModelEntry(models, target) {
       if (!target || typeof target.provider !== 'string' || typeof target.model !== 'string') return undefined
@@ -1579,22 +1561,21 @@ window.__ModuleLoader__.load({
       if (!threshold.ok) errors.push(`触发比例：${threshold.message}`)
       const headroom = parseOptionalInt(draft.headroomTokens)
       if (!headroom.ok) errors.push(`安全余量：${headroom.message}`)
-      const retainRatio = parseOptionalPercent(draft.retainRatio)
-      if (!retainRatio.ok) errors.push(`原文保留比例：${retainRatio.message}`)
+      const globalFixedRetain = trim(draft.retainTokens) !== ''
       const retainTokens = parseOptionalInt(draft.retainTokens)
       if (!retainTokens.ok) errors.push(`固定保留：${retainTokens.message}`)
-      if (trim(draft.retainRatio) !== '' && trim(draft.retainTokens) !== '') {
-        errors.push('原文保留比例和固定保留只能填一个')
-      }
+      // 固定保留一旦有实际输入，就优先使用并忽略原文保留比例输入框。
+      const retainRatio = globalFixedRetain ? { ok: true, present: false } : parseOptionalPercent(draft.retainRatio)
+      if (!retainRatio.ok) errors.push(`原文保留比例：${retainRatio.message}`)
       const maxTokens = parseOptionalInt(draft.maxTokens, { positive: true })
       if (!maxTokens.ok) errors.push(`摘要输出上限：${maxTokens.message}`)
 
       // 先算出全局触发点，后面用它检查保留比例/保留 token 是否越界。
       const globalThreshold = threshold.ok && threshold.present ? threshold.value : defaults.thresholdRatio
-      if (retainRatio.ok && retainRatio.present && retainRatio.value >= globalThreshold) {
+      if (!globalFixedRetain && retainRatio.ok && retainRatio.present && retainRatio.value >= globalThreshold) {
         errors.push('原文保留比例必须小于触发比例')
       }
-      if (!(retainRatio.ok && retainRatio.present) && !(retainTokens.ok && retainTokens.present)
+      if (!globalFixedRetain && !(retainRatio.ok && retainRatio.present)
         && defaults.retainTokens === undefined && typeof defaults.retainRatio === 'number'
         && defaults.retainRatio >= globalThreshold) {
         errors.push('原文保留比例必须小于触发比例')
@@ -1615,7 +1596,7 @@ window.__ModuleLoader__.load({
 
       const globalRawMaxTokens = maxTokens.ok && maxTokens.present ? maxTokens.value : undefined
       const globalRetainTokens = retainTokens.ok && retainTokens.present ? retainTokens.value : undefined
-      const globalRetainRatio = globalRetainTokens !== undefined
+      const globalRetainRatio = globalFixedRetain || globalRetainTokens !== undefined
         ? undefined
         : (retainRatio.ok && retainRatio.present
             ? retainRatio.value
@@ -1640,13 +1621,12 @@ window.__ModuleLoader__.load({
         if (!pThreshold.ok) errors.push(`${label}·触发比例：${pThreshold.message}`)
         const pHeadroom = parseOptionalInt(row.headroomTokens)
         if (!pHeadroom.ok) errors.push(`${label}·安全余量：${pHeadroom.message}`)
-        const pRetainRatio = parseOptionalPercent(row.retainRatio)
-        if (!pRetainRatio.ok) errors.push(`${label}·原文保留比例：${pRetainRatio.message}`)
+        const rowFixedRetain = trim(row.retainTokens) !== ''
         const pRetainTokens = parseOptionalInt(row.retainTokens)
         if (!pRetainTokens.ok) errors.push(`${label}·固定保留：${pRetainTokens.message}`)
-        if (trim(row.retainRatio) !== '' && trim(row.retainTokens) !== '') {
-          errors.push(`${label}：原文保留比例和固定保留只能填一个`)
-        }
+        // 该模型方案填了固定保留时，忽略它自己的原文保留比例输入框。
+        const pRetainRatio = rowFixedRetain ? { ok: true, present: false } : parseOptionalPercent(row.retainRatio)
+        if (!pRetainRatio.ok) errors.push(`${label}·原文保留比例：${pRetainRatio.message}`)
         const pMaxTokens = parseOptionalInt(row.maxTokens, { positive: true })
         if (!pMaxTokens.ok) errors.push(`${label}·摘要输出上限：${pMaxTokens.message}`)
         const pSummaryProvider = typeof row.summarizationProvider === 'string' ? row.summarizationProvider : ''
@@ -1661,9 +1641,9 @@ window.__ModuleLoader__.load({
 
         const policyThreshold = pThreshold.ok && pThreshold.present ? pThreshold.value : globalThreshold
         let inheritedConfigRatio
-        if (pRetainTokens.ok && pRetainTokens.present) inheritedConfigRatio = undefined
+        if (rowFixedRetain || (pRetainTokens.ok && pRetainTokens.present)) inheritedConfigRatio = undefined
         else if (pRetainRatio.ok && pRetainRatio.present) inheritedConfigRatio = pRetainRatio.value
-        else inheritedConfigRatio = globalRetainTokens === undefined ? globalRetainRatio : undefined
+        else inheritedConfigRatio = globalFixedRetain || globalRetainTokens !== undefined ? undefined : globalRetainRatio
         if (inheritedConfigRatio !== undefined && inheritedConfigRatio >= policyThreshold) {
           errors.push(`${label}：原文保留比例必须小于该模型的触发比例`)
         }
@@ -1675,7 +1655,7 @@ window.__ModuleLoader__.load({
         const clean = { provider, model }
         if (pThreshold.ok && pThreshold.present) clean.thresholdRatio = pThreshold.value
         if (pHeadroom.ok && pHeadroom.present) clean.headroomTokens = pHeadroom.value
-        if (pRetainRatio.ok && pRetainRatio.present) clean.retainRatio = pRetainRatio.value
+        if (!rowFixedRetain && pRetainRatio.ok && pRetainRatio.present) clean.retainRatio = pRetainRatio.value
         if (pRetainTokens.ok && pRetainTokens.present) clean.retainTokens = pRetainTokens.value
         if (pMaxTokens.ok && pMaxTokens.present) clean.maxTokens = pMaxTokens.value
         if (pRetries.ok && pRetries.present) clean.compactionRetries = pRetries.value
@@ -1832,7 +1812,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 模型选择器：按服务商分组显示 <select>；允许手动输入时提供“手动输入”选项。
+     * 模型选择器：按服务商分组显示 <select>。
      * 当前模型不在目录中时仍保留一个可见 option，避免值丢失。
      */
     function ModelPicker(props) {
@@ -1842,46 +1822,6 @@ window.__ModuleLoader__.load({
       const provider = value !== null && typeof value.provider === 'string' ? value.provider : ''
       const model = value !== null && typeof value.model === 'string' ? value.model : ''
       const disabled = props.disabled === true
-      const allowManual = props.allowManual === true
-      const manual = props.manual === true
-      const showManual = allowManual && (manual || models.length === 0)
-
-      if (showManual) {
-        return h('div', { className: 'fh-policy-editor', style: { borderTop: 'none', paddingTop: 0 } },
-          h('div', { className: 'fh-grid' },
-            h('label', { className: 'fh-field' },
-              h('span', { className: 'fh-label' }, tx('provider')),
-              h('input', {
-                className: 'fh-input',
-                type: 'text',
-                value: provider,
-                placeholder: tx('provider'),
-                spellCheck: false,
-                autoComplete: 'off',
-                disabled,
-                onChange: event => props.onChange({ provider: event.target.value, model }),
-              }),
-            ),
-            h('label', { className: 'fh-field' },
-              h('span', { className: 'fh-label' }, tx('modelId')),
-              h('input', {
-                className: 'fh-input',
-                type: 'text',
-                value: model,
-                placeholder: tx('modelId'),
-                spellCheck: false,
-                autoComplete: 'off',
-                disabled,
-                onChange: event => props.onChange({ provider, model: event.target.value }),
-              }),
-            ),
-          ),
-          allowManual && models.length > 0 && typeof props.onManual === 'function'
-            ? h('div', { className: 'fh-actions' },
-                h(AppButton, { variant: 'ghost', size: 'sm', disabled, onClick: () => props.onManual(false) }, tx('chooseFromList')))
-            : null,
-        )
-      }
 
       const groups = new Map()
       for (const item of models) {
@@ -1903,7 +1843,7 @@ window.__ModuleLoader__.load({
         : tx('chooseModel')
 
       return h('select', {
-        className: `fh-select${selectedValue === '' ? ' is-default' : ''}`,
+        className: `fh-select${selectedValue === '' || props.muted === true ? ' is-default' : ''}`,
         value: selectedValue,
         disabled,
         'aria-label': props.label,
@@ -1911,10 +1851,6 @@ window.__ModuleLoader__.load({
           const next = event.target.value
           if (next === '') {
             props.onChange(null)
-            return
-          }
-          if (next === '__manual__') {
-            if (typeof props.onManual === 'function') props.onManual(true)
             return
           }
           const parsed = decodeRoute(next)
@@ -1931,12 +1867,8 @@ window.__ModuleLoader__.load({
         hasCurrent ? null : (provider !== '' && model !== ''
           ? h('option', { value: encodeRoute(provider, model) }, `${model} (${provider})`)
           : null),
-        allowManual && typeof props.onManual === 'function'
-          ? h('option', { value: '__manual__' }, tx('manualEntry'))
-          : null,
       )
     }
-
     /** 标题旁的 ? 帮助按钮：点击展开说明气泡，支持点外部和 Esc 关闭。 */
     function HelpTip(props) {
       const tx = props.tx
@@ -2100,8 +2032,8 @@ window.__ModuleLoader__.load({
         const infoCache = useRef(new Map())
         const seededRevision = useRef(undefined)
         const sessionInfo = deriveMainSession(sessionsState)
-        const sessionTarget = sessionInfo.preset === PRESET_ID && sessionInfo.model !== null ? sessionInfo.model : null
-        const previewTarget = sessionTarget !== null ? sessionTarget : modelState.defaultModel
+        // 当前会话（包括新会话）实际选择的模型优先；会话状态暂未提供模型时才用目录默认值兜底。
+        const previewTarget = sessionInfo.model !== null ? sessionInfo.model : modelState.defaultModel
         const previewProvider = previewTarget !== null ? previewTarget.provider : ''
         const previewModel = previewTarget !== null ? previewTarget.model : ''
         // 脏检查：把当前草稿与已保存基线分别转成 ops 再比较。
@@ -2395,7 +2327,18 @@ window.__ModuleLoader__.load({
         const globalEff = defaultsReady ? effectiveGlobalsFromDraft(draft, defaults) : null
         const previewKey = previewTarget !== null ? routeKey(previewTarget.provider, previewTarget.model) : ''
         const previewInfo = previewKey === '' ? undefined : modelInfo[previewKey]
-        const previewBudget = globalEff === null ? { status: 'unavailable' } : computeBudget(globalEff, previewInfo)
+        // 自定义方案必须与当前会话模型完全同 provider + model，才视为命中。
+        const previewPolicy = previewTarget !== null
+          ? draft.modelPolicies.find(row => policyMatchesTarget(row, previewTarget))
+          : undefined
+        const hasPreviewPolicy = previewPolicy !== undefined
+        const previewPolicyEff = hasPreviewPolicy && globalEff !== null
+          ? effectivePolicyFromDraft(previewPolicy, globalEff)
+          : null
+        const previewEffective = hasPreviewPolicy ? previewPolicyEff : globalEff
+        const previewBudget = previewEffective === null
+          ? { status: 'unavailable' }
+          : computeBudget(previewEffective, previewInfo)
         const previewName = previewTarget !== null
           ? (modelDisplayName(models, previewTarget) || previewTarget.model || tx('modelUnavailable'))
           : tx('modelUnavailable')
@@ -2408,6 +2351,16 @@ window.__ModuleLoader__.load({
         const globalSummaryName = globalSummaryTarget !== null
           ? (modelDisplayName(models, globalSummaryTarget) || globalSummaryTarget.model)
           : fallbackSummaryName
+        const previewSummaryTarget = hasPreviewPolicy && previewPolicyEff !== null
+          && previewPolicyEff.summaryProvider !== '' && previewPolicyEff.summaryModel !== ''
+          ? { provider: previewPolicyEff.summaryProvider, model: previewPolicyEff.summaryModel } : null
+        const summaryControlTarget = hasPreviewPolicy ? previewSummaryTarget : globalSummaryTarget
+        const summaryControlName = summaryControlTarget !== null
+          ? (modelDisplayName(models, summaryControlTarget) || summaryControlTarget.model)
+          : fallbackSummaryName
+        const followCustomPlaceholder = hasPreviewPolicy ? tx('followCustom') : null
+        const followCustomInputOptions = { disabled: hasPreviewPolicy, muted: hasPreviewPolicy }
+        const globalFixedRetainEntered = trim(draft.retainTokens) !== ''
 
         let previewText = ''
         if (!defaultsReady) {
@@ -2427,29 +2380,26 @@ window.__ModuleLoader__.load({
         const textInput = (value, onChange, options) => {
           const opts = options === undefined ? {} : options
           return h('input', {
-            className: 'fh-input',
+            className: `fh-input${opts.muted === true ? ' is-default' : ''}`,
             type: 'text',
             inputMode: opts.inputMode,
             value,
             placeholder: opts.placeholder,
             spellCheck: false,
             autoComplete: 'off',
-            disabled: !writable,
+            disabled: !writable || opts.disabled === true,
             'aria-label': opts.label,
             onChange: event => onChange(event.target.value),
           })
         }
 
-        // 当覆盖项继承全局保留策略时，占位符显示换算后的实际 token 数。
-        const policyRetainTokensPlaceholder = (row, policyBudget) => {
+        // 覆盖项未单独设置保留策略时，固定保留占位符只继承全局的固定 token 值；
+        // 全局按比例保留时这里保持“—”，不再把比例换算成 token 冒充固定保留。
+        const policyRetainTokensPlaceholder = (row) => {
           if (globalEff === null) return tx('defaultsUnavailableShort')
           if (trim(row.retainRatio) !== '') return '—'
           const globalRetention = globalEff.retention
           if (globalRetention.mode === 'tokens') return String(globalRetention.tokens)
-          if (policyBudget !== undefined && policyBudget !== null
-            && typeof policyBudget.messageBudget === 'number' && policyBudget.messageBudget > 0) {
-            return String(Math.floor(policyBudget.messageBudget * globalRetention.ratio))
-          }
           return '—'
         }
 
@@ -2457,6 +2407,7 @@ window.__ModuleLoader__.load({
         const renderPolicyCard = (row, index) => {
           const target = trim(row.provider) !== '' && trim(row.model) !== ''
             ? { provider: trim(row.provider), model: trim(row.model) } : null
+          const rowFixedRetainEntered = trim(row.retainTokens) !== ''
           const entry = findModelEntry(models, target)
           const title = target !== null
             ? ((entry !== undefined && typeof entry.name === 'string' && entry.name !== '') ? entry.name : target.model)
@@ -2512,15 +2463,12 @@ window.__ModuleLoader__.load({
                 models,
                 value: target,
                 disabled: !writable,
-                allowManual: true,
-                manual: row.manual === true,
                 emptyLabel: tx('chooseModel'),
                 label: tx('policyModel'),
                 onChange: next => updatePolicy(index, {
                   provider: next === null ? '' : next.provider,
                   model: next === null ? '' : next.model,
                 }),
-                onManual: manual => updatePolicy(index, { manual }),
               }),
             ),
             h('div', { className: 'fh-field fh-field-wide' },
@@ -2530,7 +2478,6 @@ window.__ModuleLoader__.load({
                 models,
                 value: policySummaryValue,
                 disabled: !writable,
-                allowManual: false,
                 emptyLabel: globalSummaryName,
                 label: tx('summaryModel'),
                 onChange: next => updatePolicy(index, {
@@ -2560,8 +2507,12 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('retainRatio')),
                 textInput(row.retainRatio, value => updatePolicy(index, { retainRatio: value }), {
                   inputMode: 'decimal',
-                  placeholder: ph(globalEff !== null && globalEff.retention.mode === 'ratio'
-                    ? ratioInputText(globalEff.retention.ratio) : '—'),
+                  placeholder: ph(rowFixedRetainEntered
+                    ? '—'
+                    : (globalEff !== null && globalEff.retention.mode === 'ratio'
+                        ? ratioInputText(globalEff.retention.ratio) : '—')),
+                  disabled: rowFixedRetainEntered,
+                  muted: rowFixedRetainEntered,
                   label: tx('retainRatio'),
                 }),
               ),
@@ -2569,7 +2520,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('retainTokens')),
                 textInput(row.retainTokens, value => updatePolicy(index, { retainTokens: value }), {
                   inputMode: 'numeric',
-                  placeholder: policyRetainTokensPlaceholder(row, budget),
+                  placeholder: policyRetainTokensPlaceholder(row),
                   label: tx('retainTokens'),
                 }),
               ),
@@ -2689,7 +2640,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('thresholdRatio')),
                   textInput(draft.thresholdRatio, value => updateField('thresholdRatio', value), {
                     inputMode: 'decimal',
-                    placeholder: defaultsReady ? ratioInputText(defaults.thresholdRatio) : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? ratioInputText(defaults.thresholdRatio) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('thresholdRatio'),
                   }),
                 ),
@@ -2697,7 +2649,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('headroomTokens')),
                   textInput(draft.headroomTokens, value => updateField('headroomTokens', value), {
                     inputMode: 'numeric',
-                    placeholder: defaultsReady ? String(defaults.headroomTokens) : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.headroomTokens) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('headroomTokens'),
                   }),
                 ),
@@ -2705,9 +2658,14 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('retainRatio')),
                   textInput(draft.retainRatio, value => updateField('retainRatio', value), {
                     inputMode: 'decimal',
-                    placeholder: defaultsReady
-                      ? (typeof defaults.retainTokens === 'number' ? '—' : ratioInputText(defaults.retainRatio))
-                      : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (globalFixedRetainEntered
+                      ? '—'
+                      : (defaultsReady
+                          ? (typeof defaults.retainTokens === 'number' ? '—' : ratioInputText(defaults.retainRatio))
+                          : tx('defaultsUnavailableShort'))),
+                    ...followCustomInputOptions,
+                    disabled: hasPreviewPolicy || globalFixedRetainEntered,
+                    muted: hasPreviewPolicy || globalFixedRetainEntered,
                     label: tx('retainRatio'),
                   }),
                 ),
@@ -2715,9 +2673,10 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('retainTokens')),
                   textInput(draft.retainTokens, value => updateField('retainTokens', value), {
                     inputMode: 'numeric',
-                    placeholder: defaultsReady
+                    placeholder: followCustomPlaceholder ?? (defaultsReady
                       ? (typeof defaults.retainTokens === 'number' ? String(defaults.retainTokens) : '—')
-                      : tx('defaultsUnavailableShort'),
+                      : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('retainTokens'),
                   }),
                 ),
@@ -2725,7 +2684,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('maxTokens')),
                   textInput(draft.maxTokens, value => updateField('maxTokens', value), {
                     inputMode: 'numeric',
-                    placeholder: defaultsReady ? String(defaults.maxTokens) : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.maxTokens) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('maxTokens'),
                   }),
                 ),
@@ -2742,10 +2702,10 @@ window.__ModuleLoader__.load({
                   h(ModelPicker, {
                     tx,
                     models,
-                    value: globalSummaryTarget,
-                    disabled: !writable,
-                    allowManual: false,
-                    emptyLabel: fallbackSummaryName,
+                    value: summaryControlTarget,
+                    muted: hasPreviewPolicy,
+                    disabled: !writable || hasPreviewPolicy,
+                    emptyLabel: hasPreviewPolicy ? summaryControlName : fallbackSummaryName,
                     label: tx('summaryModel'),
                     onChange: updateSummaryModel,
                   }),
@@ -2754,7 +2714,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('compactionRetries')),
                   textInput(draft.compactionRetries, value => updateField('compactionRetries', value), {
                     inputMode: 'numeric',
-                    placeholder: defaultsReady ? String(defaults.compactionRetries) : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.compactionRetries) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('compactionRetries'),
                   }),
                 ),
@@ -2762,7 +2723,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('maxOverflowRetries')),
                   textInput(draft.maxOverflowRetries, value => updateField('maxOverflowRetries', value), {
                     inputMode: 'numeric',
-                    placeholder: defaultsReady ? String(defaults.maxOverflowRetries) : tx('defaultsUnavailableShort'),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.maxOverflowRetries) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
                     label: tx('maxOverflowRetries'),
                   }),
                 ),
@@ -2907,15 +2869,17 @@ window.__ModuleLoader__.load({
         )
       }
 
-      // 注册设置页分区；order 60 让本页排在常规设置之后。
-      ctx.slots.inject('settings.section', () => ctx.slots.register({
-        name: 'settings.section',
-        id: ROW_ID,
-        order: 60,
-        label: () => boundTranslate('title'),
-        locale: NS,
-        inject: () => ({}),
-      }, SettingsPage))
+      // 仅在 freehand-like-settings 设置行由 Host 提供时注册设置页；
+      // 关闭该组件后设置页随之消失，preset 本体不受影响。
+      ctx.effect(() => ctx.configForms.whileServed([ROW_ID], () =>
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: ROW_ID,
+          order: 60,
+          label: () => boundTranslate('title'),
+          locale: NS,
+          inject: () => ({}),
+        }, SettingsPage))), 'freehand-like-settings: page')
     }
 
     // 声明客户端依赖并导出插件入口。

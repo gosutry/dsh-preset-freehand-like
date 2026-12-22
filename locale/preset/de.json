@@ -1,5 +1,5 @@
 {
   "meta": {
-    "description": "Freehand-like-Modus-Preset und Einstellungsdienst"
+    "description": "Freehand-like-Agent-Preset: native Shell- und Hintergrund-Jobs, read_image, bedarfsgesteuerte MCP-Loader, kontrollierter Prompt/Skills/Token-Stand, vollständiges Ausgabeprotokoll sowie eine Einstellungsseite für konfigurierbare Komprimierungsschwellen und Protokollbereinigung."
   }
 }
