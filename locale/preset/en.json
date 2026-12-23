@@ -1,0 +1,5 @@
+{
+  "meta": {
+    "description": "Freehand-like mode agent preset: native Shell and background jobs, read_image, on-demand MCP loaders, controlled prompt/skills/token meter, full output logging, plus a settings page for configurable compaction thresholds and log cleanup."
+  }
+}

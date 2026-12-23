@@ -12,10 +12,8 @@ DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
 ## 功能
 
 - **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。
-- **PTC 模式 `freehand-like-ptc`**：把根注册表换成 `tool-registry-ptc`，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` SDK 调用同一批工具。
-- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及 PTC 根提供的 `tools:ptc-only` / `tools:sdk` 段。
-- **紧凑 PTC SDK**：PTC 模式下按当前 step 实际 bindings 现场生成 `tools.*` 声明，保留工具描述、参数类型、必填/可选、参数说明、枚举与默认值，去掉官方 SDK 的 output schema 和固定样板；工具改名、MCP 按需加载/卸载自动跟随，不写死工具名。
-- **最小 run_code 框架**：仅在本插件的 `freehand-like-ptc` 模式下，模型可见的 `run_code` 工具定义只保留参数结构：`description` 为空、参数说明全部去掉；执行回调、校验、输出与展示逻辑完全沿用官方实现。其他 preset / 原生模式不受影响。
+- **PTC 模式 `freehand-like-ptc`**：把根注册表换成插件自带的紧凑 PTC registry，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` 声明调用同一批工具。
+- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及本插件生成的紧凑 `tools:sdk` 段。
 - **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具、当前 preset 的 shell 工具、MCP 按需加载器）；PTC 下约束的是程序内的 `tools.*` 绑定。
 - **Skills**：自动注入可用技能目录，内容变化时才更新；支持 `/skill-name` 斜杠展开。
 - **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行；同一批消息只注入一条，并去重技能目录、技能调用和 agent instructions。
@@ -27,7 +25,7 @@ DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
 
 - DSH `>=0.3.0-rc.2 <1.0.0-0`
 - Node 22（开发/打包）
-- 运行依赖以 npm 包名和版本写在 `package.json` 的 `dependencies` 中；`@deepseek-ai/dsh` 为可选宿主 peer。
+- 插件不安装宿主包；`@deepseek-ai/*` 由 DSH 提供，仅声明可选 peer `@deepseek-ai/dsh`。
 
 ## 安装
 
@@ -51,7 +49,7 @@ pnpm pack
 - `freehand-like-settings`：仅提供 Web 设置页 UI
 - `preset-freehand-like`：提供设置服务与 HTTP API，并注册两个 Agent preset
 
-`preset-freehand-like` 的 `config.plugins` 是原生模式的插件表；`lib/preset.js` 会注册 `freehand-like`，再复用同一插件表、仅把 `tool-registry-native` 换成插件自带的紧凑 PTC registry（`lib/ptc-registry.js`）注册 `freehand-like-ptc`。关闭 `freehand-like-settings` 只隐藏设置页，不影响两个模式读取配置。
+`preset-freehand-like` 的 `config.plugins` 是原生模式的插件表；`lib/preset.js` 会注册 `freehand-like`，再复用同一插件表、仅把 `tool-registry-native` 换成插件自带的 PTC registry（`lib/ptc-registry.js`）注册 `freehand-like-ptc`。关闭 `freehand-like-settings` 只隐藏设置页，不影响两个模式读取配置。
 
 `freehand-like` 预设按平台声明 `tool-bash` / `tool-pwsh`：Windows 默认启用 `tool-pwsh`，其它平台默认启用 `tool-bash`。DSH 会把它与顶层已启用的 shell 工具合并；`shell-registry` 记录实际注册出来的工具名，gate 与 output-log 都按实际名字处理。
 
@@ -117,8 +115,8 @@ freehand-like-output-log:
 | `lib/preset.js` | 注册 `freehand-like` / `freehand-like-ptc`，提供设置服务与 HTTP API |
 | `lib/settings-service.js` | 设置读取/校验、热更新、模型查询、路由挂载 |
 | `lib/prompt.js` | 人设前缀、系统提示词裁剪与 PTC 提示段保留 |
-| `lib/ptc-sdk.js` | 从当前实际 PTC bindings 渲染紧凑 `tools:sdk` 声明 |
-| `lib/ptc-registry.js` | 继承官方 `PtcToolRegistry`，替换 `renderSdk()` 并把本实例的 `run_code` 压成最小模型可见框架；PTC preset 使用它作为 root registry |
+| `lib/ptc-sdk.js` | 从实际 bindings 生成紧凑 `tools:sdk` |
+| `lib/ptc-registry.js` | 紧凑 PTC root registry |
 | `lib/gate.js` | 原生/PTC 工具白名单与 `tools.restrict` 门禁 |
 | `lib/shell-registry.js` | 记录各 scope 实际注册的 shell 工具名；gate / output-log 共用 |
 | `lib/compaction.js` | 继承官方压缩引擎并接入实时设置 |
