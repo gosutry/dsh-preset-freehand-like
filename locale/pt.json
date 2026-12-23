@@ -1,5 +1,0 @@
-{
-  "meta": {
-    "description": "Preset de agente Freehand-like: Shell nativo e jobs em segundo plano, read_image, carregadores MCP sob demanda, prompt/skills/medidor de tokens controlados, log completo de saídas e página de configurações para limites de compactação e limpeza de logs."
-  }
-}

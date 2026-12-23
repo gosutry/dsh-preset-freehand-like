@@ -47,14 +47,26 @@
       "platform": "web"
     }
   },
-  "peerDependencies": {
+  "dependencies": {
     "@deepseek-ai/cordis-plugin-include": ">=1.2.0 <2.0.0-0",
-    "@deepseek-ai/dsh": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-agent-instructions": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-command-compact": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2 <1.0.0-0",
     "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <1.0.0-0",
     "@deepseek-ai/dsh-scope": ">=0.3.0-rc.2 <1.0.0-0",
     "@deepseek-ai/dsh-skill": ">=0.3.0-rc.2 <1.0.0-0",
-    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-skill-filesystem": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-time-context": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-bash": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-fs": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-jobs": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-pwsh": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-registry-native": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-registry-ptc": ">=0.3.0-rc.2 <1.0.0-0",
     "@deepseek-ai/schemastery": ">=3.20.0 <4.0.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.3.0-rc.2 <1.0.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {

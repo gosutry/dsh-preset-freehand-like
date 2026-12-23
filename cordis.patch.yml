@@ -7,9 +7,15 @@
         id: freehand-like
         name: 仿 Freehand 模式
         description: >-
-          原生 Shell（含后台 jobs）、read_image 与按需 MCP 加载器；系统提示词、
-          skills、水位与完整输出日志由插件受控注入，不依赖第三方 bundle。
+          直接调用 shell、后台作业和 read_image，适合日常执行命令、查看文件和处理
+          少量工具调用；提示词、skills、水位和完整输出日志由插件统一管理。
         order: 10
+        ptcId: freehand-like-ptc
+        ptcName: 仿 Freehand PTC 模式
+        ptcDescription: >-
+          通过 run_code 程序调用 shell、后台作业和 read_image，适合批量执行工具后
+          筛选、整理、统计或汇总；提示词、skills、水位和完整输出日志由插件统一管理。
+        ptcOrder: 11
         plugins:
           - id: freehand-like-prompt
             name: dsh-preset-freehand-like/prompt

@@ -1,46 +1,57 @@
 # dsh-preset-freehand-like
 
-DSH 的“仿 Freehand 模式”Agent preset。提供原生 Shell 与后台 jobs、`read_image`、按需 MCP 加载器、受控提示词/skills/水位、完整工具输出日志，以及可配置压缩点与日志清理的 Web 设置页。
+DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
+
+| 模式 | id | 调用方式 |
+| --- | --- | --- |
+| 仿 Freehand 模式 | `freehand-like` | 原生直接工具调用 |
+| 仿 Freehand PTC 模式 | `freehand-like-ptc` | 模型只直接调用 `run_code`，程序内通过 `tools.*` 调用工具 |
+
+两个模式共用同一套 Shell、后台 jobs、`read_image`、按需 MCP 加载器、skills、提示词、token 水位、完整输出日志与压缩设置。
 
 ## 功能
 
-- **Agent preset `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。预设自身按平台声明 `tool-bash` / `tool-pwsh`，并与 profile 顶层已启用的 shell 注册共同生效。
-- **设置页与服务解耦**：`freehand-like-settings` 行只承载 Web 设置页 UI；关闭它只隐藏设置页，`preset-freehand-like` 行仍读取该行配置并让设置生效。
-- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段与 MCP 工具说明段。
-- **工具门禁**：从预设加载器树推导基础工具（`read_image` / `job_*`），合并顶层与当前 preset 作用域实际注册的 shell 工具名（集合去重，不写死 `bash` / `pwsh`），再额外放行匹配 `loaderPattern` 的 MCP 按需加载器；agent 创建或工具变化时重新施加 `tools.restrict`。
-- **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行（宿主在 pre-step 之后才落盘的运行上下文也会紧跟补一条），同一批消息只注入一条，同时去重技能目录、技能调用和 agent instructions。
+- **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。
+- **PTC 模式 `freehand-like-ptc`**：把根注册表换成 `tool-registry-ptc`，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` SDK 调用同一批工具。
+- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及 PTC 根提供的 `tools:ptc-only` / `tools:sdk` 段。
+- **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具、当前 preset 的 shell 工具、MCP 按需加载器）；PTC 下约束的是程序内的 `tools.*` 绑定。
 - **Skills**：自动注入可用技能目录，内容变化时才更新；支持 `/skill-name` 斜杠展开。
-- **完整输出日志**：按同一套“顶层 + 当前 preset 作用域”的 shell 实际注册名识别作业，把完整输出写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在工具结果中附加日志路径。
-- **压缩设置**：自动压缩开关、触发比例、安全余量、保留比例/固定 token、摘要输出上限、摘要模型、重试次数，以及按模型覆盖。
-- **设置页与清理**：Web 设置分区可视化上下文预算；清理接口只处理插件登记输出目录中的 `<session>/jobs/*.log` 文件，并跳过仍在写入的活动文件。
+- **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行；同一批消息只注入一条，并去重技能目录、技能调用和 agent instructions。
+- **完整输出日志**：shell 作业写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在结果中提示路径。PTC 子调用按 `subCallId` 关联；独立且有输出的 `run_code` 才额外写 `run_code-*.log`。
+- **压缩设置**：设置页可配置自动压缩开关、触发比例、安全余量、保留策略、摘要模型与按模型覆盖；两个模式共用同一套配置。
+- **设置页与清理**：Web 设置页可视化上下文预算；清理接口只处理插件登记输出目录中的 `<session>/jobs/*.log`，并跳过仍在写入的活动文件。
 
 ## 环境要求
 
 - DSH `>=0.3.0-rc.2 <1.0.0-0`
-- 必需 peer 依赖：`@deepseek-ai/cordis-plugin-include`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-scope`、`@deepseek-ai/dsh-skill`、`@deepseek-ai/dsh-compaction-basic`、`@deepseek-ai/schemastery`
-- `@deepseek-ai/dsh` 为宿主运行时 peer，当前元数据中标记为可选
-- 发布/CI 使用 Node 22
+- Node 22（开发/打包）
+- 运行依赖以 npm 包名和版本写在 `package.json` 的 `dependencies` 中；`@deepseek-ai/dsh` 为可选宿主 peer。
 
 ## 安装
 
-作为 DSH preset bundle 安装到 profile，由 `package.json` 的 `dsh.bundle.patch` 自动应用 `cordis.patch.yml`：
+发布到 npm 或私有 registry 后：
 
 ```bash
-npm install dsh-preset-freehand-like
+dsh plugin --profile web add dsh-preset-freehand-like
 ```
 
 从源码本地打包：
 
 ```bash
-npm pack
-# 将生成的 dsh-preset-freehand-like-0.1.0.tgz 安装到目标 DSH profile
+pnpm pack
+# 然后用 dsh plugin --profile web add 安装生成的 tgz
 ```
 
 ## 配置
 
-`cordis.patch.yml` 会插入两个组件行：`freehand-like-settings`（仅设置页 UI）与 `preset-freehand-like`（Agent preset，同时承载设置服务与 HTTP API）。关闭前者只隐藏设置页，不影响后者读取配置。
+`cordis.patch.yml` 插入两个组件行：
 
-`freehand-like` 预设自身也声明 `tool-bash` / `tool-pwsh`，条件与官方模式一致：Windows 默认启用 `tool-pwsh`、禁用 `tool-bash`，其它平台相反。DSH 会把顶层已启用的 shell 工具与当前 preset 自己注册的 shell 工具合并（同名时作用域更近者覆盖）；插件的 `shell-registry` 记录实际注册出来的 `tool.name`，gate 与 output-log 都按这个名字集合处理，不按包名猜名。
+- `freehand-like-settings`：仅提供 Web 设置页 UI
+- `preset-freehand-like`：提供设置服务与 HTTP API，并注册两个 Agent preset
+
+`preset-freehand-like` 的 `config.plugins` 是原生模式的插件表；`lib/preset.js` 会注册 `freehand-like`，再复用同一插件表、仅把 `tool-registry-native` 换成 `tool-registry-ptc` 注册 `freehand-like-ptc`。关闭 `freehand-like-settings` 只隐藏设置页，不影响两个模式读取配置。
+
+`freehand-like` 预设按平台声明 `tool-bash` / `tool-pwsh`：Windows 默认启用 `tool-pwsh`，其它平台默认启用 `tool-bash`。DSH 会把它与顶层已启用的 shell 工具合并；`shell-registry` 记录实际注册出来的工具名，gate 与 output-log 都按实际名字处理。
 
 ```yaml
 # 提示词
@@ -71,7 +82,7 @@ freehand-like-output-log:
   # 相对路径以包根目录为基准
 ```
 
-压缩参数在设置页中配置，最终由官方 `BasicCompactionEngine` 校验并补齐默认值。可配置字段：
+压缩参数在设置页中配置，最终由官方 `BasicCompactionEngine` 校验并补齐默认值：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -99,19 +110,19 @@ freehand-like-output-log:
 
 | 文件 | 职责 |
 | --- | --- |
-| `cordis.patch.yml` | 注入设置服务与 `freehand-like` preset 及其插件顺序 |
+| `cordis.patch.yml` | 注入设置页行、基础 preset 配置与插件顺序 |
 | `lib/index.js` | 设置页 UI 宿主行、自动表单策略 |
-| `lib/preset.js` | 预设包装器：提供设置服务、挂载 API、注册 `freehand-like` preset |
+| `lib/preset.js` | 注册 `freehand-like` / `freehand-like-ptc`，提供设置服务与 HTTP API |
 | `lib/settings-service.js` | 设置读取/校验、热更新、模型查询、路由挂载 |
-| `lib/prompt.js` | 人设前缀加载与系统提示词裁剪 |
-| `lib/gate.js` | 工具白名单推导与 `tools.restrict` 门禁 |
-| `lib/shell-registry.js` | 记录顶层与各 preset 作用域实际注册的 shell 工具名；gate / output-log 共用 |
+| `lib/prompt.js` | 人设前缀、系统提示词裁剪与 PTC 提示段保留 |
+| `lib/gate.js` | 原生/PTC 工具白名单与 `tools.restrict` 门禁 |
+| `lib/shell-registry.js` | 记录各 scope 实际注册的 shell 工具名；gate / output-log 共用 |
 | `lib/compaction.js` | 继承官方压缩引擎并接入实时设置 |
 | `lib/official-compaction.js` | 用官方引擎解析默认压缩配置 |
 | `lib/preset-agents.js` | 判断 agent 是否属于当前 preset scope |
 | `lib/meter.js` | token 水位注入与重复上下文清理 |
 | `lib/skills.js` | 技能目录注入与 `/skill-name` 展开 |
-| `lib/output-log.js` | 按作用域 shell 实际注册名识别作业，完整输出落盘并提示结果路径 |
+| `lib/output-log.js` | shell 与 PTC 子调用的完整输出日志 |
 | `lib/log-cleanup.js` | 日志扫描、清理与活动文件保护 |
 | `lib/settings-schema.js` | 设置表单 Schemastery schema |
 | `lib/settings.js` | 设置读取、校验与解析 |
@@ -121,8 +132,8 @@ freehand-like-output-log:
 
 ## 安全边界
 
-- 工具门禁只放行预设树基础工具、顶层与当前 preset 作用域内实际注册的 shell 工具名，以及匹配 `loaderPattern` 的 MCP 加载器；不按包名映射工具名。
-- 门禁通过 `tools.restrict` 约束继承工具；宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
+- 工具门禁只放行预设树基础工具、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；不按包名映射工具名。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
+- 宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
 - 日志清理只处理插件登记输出目录下 `<session>/jobs/*.log` 命名的文件，不删除会话、设置、skills 或其他目录。
 - 活动日志通过 `registerActiveLog` 登记，清理时跳过。
 - `/freehand-like-settings/clear-logs` 拒绝跨站请求。
@@ -133,8 +144,6 @@ freehand-like-output-log:
 find . -path ./node_modules -prune -o -path ./logs -prune -o \
   \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
 ```
-
-CI 还会校验 `package.json`、声明文件是否存在以及 `npm pack --dry-run`。
 
 ## License
 
