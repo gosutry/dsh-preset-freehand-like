@@ -1,5 +1,7 @@
 # dsh-preset-freehand-like
 
+**简体中文** | [English](docs/README.en.md) | [日本語](docs/README.ja.md) | [Deutsch](docs/README.de.md) | [Español](docs/README.es.md) | [Français](docs/README.fr.md) | [Português](docs/README.pt.md) | [Русский](docs/README.ru.md)
+
 DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
 
 | 模式 | id | 调用方式 |
@@ -11,11 +13,11 @@ DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
 
 ## 功能
 
-- **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文。
-- **PTC 模式 `freehand-like-ptc`**：把根注册表换成插件自带的紧凑 PTC registry，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` 声明调用同一批工具。
-- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及本插件生成的紧凑 `tools:sdk` 段。
+- **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文；工具定义里的 description 会剥离到 `<tool-contract>`，`default` / `examples` 留在原生参数 schema 中且不在 contract 重复注入。
+- **PTC 模式 `freehand-like-ptc`**：把根注册表换成插件自带的紧凑 PTC registry，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` 声明调用同一批工具；`tools:sdk` 系统提示词只保留调用框架（签名/类型），工具与参数注释改由 `<tool-contract>` 上下文消息承载。
+- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及本插件生成的紧凑 `tools:sdk` 调用框架。工具/参数注释由同一次 bindings 快照渲染成 `<tool-contract>` 持久上下文消息：变化时沿用系统提示词的报旧语义，压缩遮蔽后按当前快照重建。
 - **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具、当前 preset 的 shell 工具、MCP 按需加载器）；PTC 下约束的是程序内的 `tools.*` 绑定。
-- **Skills**：自动注入可用技能目录，内容变化时才更新；支持 `/skill-name` 斜杠展开。
+- **Skills**：自动注入可用技能目录，内容变化时才更新；支持 `/skill-name` 斜杠展开，并提供 `skill({ name })` 加载工具（沿用官方 `dsh-tool-skill` 的工具定义与调用语义；不加载其技能目录与 `/name` 处理，目录仍由本插件维护）。
 - **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行；同一批消息只注入一条，并去重技能目录、技能调用和 agent instructions。
 - **完整输出日志**：shell 作业写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在结果中提示路径。PTC 子调用按 `subCallId` 关联；独立且有输出的 `run_code` 才额外写 `run_code-*.log`。
 - **压缩设置**：设置页可配置自动压缩开关、触发比例、安全余量、保留策略、摘要模型与按模型覆盖；两个模式共用同一套配置。
@@ -115,15 +117,18 @@ freehand-like-output-log:
 | `lib/preset.js` | 注册 `freehand-like` / `freehand-like-ptc`，提供设置服务与 HTTP API |
 | `lib/settings-service.js` | 设置读取/校验、热更新、模型查询、路由挂载 |
 | `lib/prompt.js` | 人设前缀、系统提示词裁剪与 PTC 提示段保留 |
-| `lib/ptc-sdk.js` | 从实际 bindings 生成紧凑 `tools:sdk` |
-| `lib/ptc-registry.js` | 紧凑 PTC root registry |
+| `lib/ptc-sdk.js` | 从实际 bindings 拆出 `tools:sdk` 调用框架与 `<tool-contract>` 注释文本 |
+| `lib/ptc-registry.js` | 紧凑 PTC root registry；缓存同一步 bindings 快照并挂载工具契约注入 |
+| `lib/native-registry.js` | 原生 compact root registry；剥 description、保留 `default` / `examples`，并采集快照供 `<tool-contract>` |
+| `lib/tool-contract.js` | `<tool-contract>` 上下文注入、按 section 报旧（`tools:sdk` / `tools:native`）与压缩后重建 |
 | `lib/gate.js` | 原生/PTC 工具白名单与 `tools.restrict` 门禁 |
 | `lib/shell-registry.js` | 记录各 scope 实际注册的 shell 工具名；gate / output-log 共用 |
 | `lib/compaction.js` | 继承官方压缩引擎并接入实时设置 |
 | `lib/official-compaction.js` | 用官方引擎解析默认压缩配置 |
 | `lib/preset-agents.js` | 判断 agent 是否属于当前 preset scope |
 | `lib/meter.js` | token 水位注入与重复上下文清理 |
-| `lib/skills.js` | 技能目录注入与 `/skill-name` 展开 |
+| `lib/skills.js` | 技能目录注入、`/skill-name` 展开与 `skill` 工具接线 |
+| `lib/skill-tool.js` | 插件内注册的 `skill({ name })` 工具，沿用官方 `dsh-tool-skill` 的定义与语义，复用本插件技能目录与 `ctx.skills` |
 | `lib/output-log.js` | shell 与 PTC 子调用的完整输出日志 |
 | `lib/log-cleanup.js` | 日志扫描、清理与活动文件保护 |
 | `lib/settings-schema.js` | 设置表单 Schemastery schema |
@@ -134,7 +139,7 @@ freehand-like-output-log:
 
 ## 安全边界
 
-- 工具门禁只放行预设树基础工具、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；不按包名映射工具名。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
+- 工具门禁只放行预设树基础工具（启用本插件 skills 组件时含 `skill`）、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；不按包名映射工具名。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
 - 宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
 - 日志清理只处理插件登记输出目录下 `<session>/jobs/*.log` 命名的文件，不删除会话、设置、skills 或其他目录。
 - 活动日志通过 `registerActiveLog` 登记，清理时跳过。

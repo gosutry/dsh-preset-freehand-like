@@ -61,7 +61,7 @@
             name: '@deepseek-ai/dsh-tool-jobs'
 
           - id: tool-registry-native
-            name: '@deepseek-ai/dsh-tool-registry-native'
+            name: dsh-preset-freehand-like/native-registry
 
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
