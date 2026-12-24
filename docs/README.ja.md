@@ -13,11 +13,11 @@ DSH 向けの「Freehand 風」Agent preset スイートで、2 つのモード�
 
 ## 機能
 
-- **ネイティブモード `freehand-like`**：ネイティブ shell ツール（`bash` / `pwsh` など、実際に登録された名前で識別）、バックグラウンドジョブ、`job_output` / `job_list` / `job_kill`、`read_image`、ファイルシステム skills、agent instructions、時間コンテキスト。ツール定義の description は `<tool-contract>` に剥がされ、`default` / `examples` はネイティブのパラメータ schema に残り、contract では重複して注入されません。
+- **ネイティブモード `freehand-like`**：ネイティブ shell ツール（`bash` / `pwsh` など、実際に登録された名前で識別）、バックグラウンドジョブ、`job_output` / `job_list` / `job_kill`、`read_image`、ファイルシステム skills、agent instructions、時間コンテキスト。ツール定義の description は `<tool-contract>` に剥がされ（ホストに包まれた宣言は `origin` チェーンまたは同名+パラメータ構造の照合で元の定義を找回して description を補完、見つからない場合は一度だけ warn）、`default` / `examples` はネイティブのパラメータ schema に残り、contract では重複して注入されません。
 - **PTC モード `freehand-like-ptc`**：ルートレジストリをプラグイン内蔵のコンパクト PTC registry に置き換え、モデルが直接見る入口は `run_code` だけになります。プログラム内では生成された `tools.*` 宣言を通じて同じツール群を呼び出します。`tools:sdk` システムプロンプトには呼び出しフレーム（シグネチャ/型）だけを残し、ツールとパラメータの注釈は `<tool-contract>` コンテキストメッセージに移します。
 - **制御されたプロンプト**：既定では公式 minimal preset の persona prefix を読み込み、`prompt.basePrompt` で上書きできます。ホストのランタイムコンテキストを無効にし、ペルソナ節、MCP ツール説明節、および本プラグインが生成するコンパクトな `tools:sdk` 呼び出しフレームだけを残します。ツール/パラメータの注釈は同じ bindings スナップショットから `<tool-contract>` の永続コンテキストメッセージとして描画されます。変化時はシステムプロンプトの置換通知の言い回しに従い、圧縮で隠された後は現在のスナップショットから再構築されます。
 - **ツールゲート**：ネイティブと PTC の両ルートで同じ許可リスト（基本ツール、現在の preset スコープで実際に登録された shell ツール、オンデマンド MCP ローダー）を使用します。PTC ではプログラム内の `tools.*` バインディングを制限します。
-- **Skills**：利用可能なスキルカタログを自動注入し、変化したときだけ更新します。`/skill-name` のスラッシュ展開をサポートし、`skill({ name })` ロードツールも提供します（公式 `dsh-tool-skill` のツール定義と呼び出しセマンティクスに従います。そのスキルカタログと `/name` 処理は読み込まず、カタログは本プラグインが管理します）。
+- **Skills**：利用可能なスキルカタログを自動注入し、変化したときだけ更新します。カタログのヒントはモードごとの実際の呼び出し方を示します（ネイティブは `skill({ name: "<name>" })`、PTC は `run_code` 内で `await tools.skill({ name: "<name>" })`）。`/skill-name` のスラッシュ展開をサポートし、`skill({ name })` ロードツールも提供します（公式 `dsh-tool-skill` のツール定義と呼び出しセマンティクスに従います。そのスキルカタログと `/name` 処理は読み込まず、カタログは本プラグインが管理します）。
 - **Token 水位**：ユーザーメッセージ、時間コンテキスト、またはランタイムコンテキストの注入後に `[dsh-meter]` 行を追加します。同じバッチには 1 行だけ注入し、スキルカタログ、スキル呼び出し、agent instructions の重複を除去します。
 - **完全な出力ログ**：shell ジョブは `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log` に書き込まれ、spill ファイルをコピーし、結果にパスを含めます。PTC 子呼び出しは `subCallId` で関連付けられます。出力のある独立した `run_code` だけが `run_code-*.log` を追加で書き込みます。
 - **圧縮設定**：設定ページで自動圧縮の有効化、トリガー比率、安全余量、保持方針、要約モデル、モデルごとの上書きを設定できます。両モードで同じ設定を共有します。
@@ -119,7 +119,7 @@ freehand-like-output-log:
 | `lib/prompt.js` | ペルソナ prefix、システムプロンプトのフィルタ、PTC プロンプト節の保持 |
 | `lib/ptc-sdk.js` | 実際の bindings から `tools:sdk` 呼び出しフレームと `<tool-contract>` 注釈テキストを分離 |
 | `lib/ptc-registry.js` | コンパクト PTC root registry。同じステップの bindings スナップショットをキャッシュし、ツール契約注入を登録 |
-| `lib/native-registry.js` | ネイティブ compact root registry。description を剥がし、`default` / `examples` を保持し、`<tool-contract>` 用スナップショットを取得 |
+| `lib/native-registry.js` | ネイティブ compact root registry。description を剥がし、`default` / `examples` を保持。スナップショット取得時は `origin` チェーンまたは同名+構造照合で元の定義を找回して description を補完し、見つからない場合は一度だけ warn、`<tool-contract>` 用 |
 | `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入、セクションごとの置換通知（`tools:sdk` / `tools:native`）、圧縮後の再構築 |
 | `lib/gate.js` | ネイティブ/PTC のツール許可リストと `tools.restrict` ゲート |
 | `lib/shell-registry.js` | 各 scope で実際に登録された shell ツール名を記録。gate / output-log で共有 |
@@ -127,7 +127,7 @@ freehand-like-output-log:
 | `lib/official-compaction.js` | 公式エンジンを使って既定の圧縮設定を解決 |
 | `lib/preset-agents.js` | agent が現在の preset scope に属するかを判定 |
 | `lib/meter.js` | token 水位の注入と重複コンテキストの整理 |
-| `lib/skills.js` | スキルカタログ注入、`/skill-name` 展開、`skill` ツールの接続 |
+| `lib/skills.js` | スキルカタログ注入（ヒントはモードごとの呼び出し方を示す）、`/skill-name` 展開、`skill` ツールの接続 |
 | `lib/skill-tool.js` | 公式 `dsh-tool-skill` の定義とセマンティクスに従うプラグイン内の `skill({ name })` ツール。本プラグインのスキルカタログと `ctx.skills` を再利用 |
 | `lib/output-log.js` | shell と PTC 子呼び出しの完全な出力ログ |
 | `lib/log-cleanup.js` | ログのスキャン、クリーンアップ、アクティブファイルの保護 |
