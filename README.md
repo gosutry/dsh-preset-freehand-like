@@ -1,157 +1,249 @@
 # dsh-preset-freehand-like
 
-**简体中文** | [English](docs/README.en.md) | [日本語](docs/README.ja.md) | [Deutsch](docs/README.de.md) | [Español](docs/README.es.md) | [Français](docs/README.fr.md) | [Português](docs/README.pt.md) | [Русский](docs/README.ru.md)
+[简体中文](README.md) | [English](docs/README.en.md) | [日本語](docs/README.ja.md) | [Deutsch](docs/README.de.md) | [Español](docs/README.es.md) | [Français](docs/README.fr.md) | [Português](docs/README.pt.md) | [Русский](docs/README.ru.md)
 
-DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
+DeepSeek Harness（DSH）的极简 Agent 预设插件。启用后，新建会话的预设列表会多出两个选项：
 
-| 模式 | id | 调用方式 |
+- **仿 Freehand 模式**（`freehand-like`）：直接使用平台 shell、后台作业和 `read_image`。
+- **仿 Freehand PTC 模式**（`freehand-like-ptc`）：只暴露 `run_code`，在程序里调用同一组能力。
+
+两个预设都附带受控系统提示词、技能目录、token 水位、完整工具输出日志，以及压缩设置页和日志清理。
+
+适用 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
+
+## 安装与启用
+
+在 DSH 插件页安装本目录/仓库，或通过 CLI 加入 profile：
+
+```bash
+dsh plugin --profile <profile> add <本插件目录或仓库地址>
+```
+
+`<profile>` 例如 `desktop` 或 `web`。安装并启用后重启或刷新 DSH，新建会话时在 Agent 预设中选择 **仿 Freehand 模式** 或 **仿 Freehand PTC 模式**。插件不修改其他预设。
+
+## 实际效果
+
+### 预设与可用工具
+
+| 能力 | 仿 Freehand 模式 | 仿 Freehand PTC 模式 |
 | --- | --- | --- |
-| 仿 Freehand 模式 | `freehand-like` | 原生直接工具调用 |
-| 仿 Freehand PTC 模式 | `freehand-like-ptc` | 模型只直接调用 `run_code`，程序内通过 `tools.*` 调用工具 |
+| 直接工具 | 平台 shell（Windows 用 `pwsh`，其他平台用 `bash`）、`read_image`、`job_output`、`job_list`、`job_kill`、匹配规则的 MCP 加载器 | 仅 `run_code` |
+| Shell | 直接调用 | 在程序内调用 `tools.pwsh` 或 `tools.bash` |
+| 图片读取 | `read_image` | `tools.read_image` |
+| 后台作业 | `job_output` / `job_list` / `job_kill` | `tools.job_output` / `tools.job_list` / `tools.job_kill` |
+| 技能加载 | 无 `skill` 工具；目录给出技能位置，文本文件由 shell 读取 | `tools.skill({ name })` |
+| 运行时依赖 | 不提供 | `tools.load_workspace_dependencies`（仅桌面 profile 且存在 `DSH_PRIMARY_RUNTIME` 时挂载） |
+| 运行时 API 检视 | 不提供 | `tools.cordis_inspect`（只读） |
+| MCP | 只放行匹配 `mcp__<server>__load_tools` 的按需加载器 | 同一加载器可在程序内调用 |
+| 文件读写/编辑 | 不提供 `read` / `write` / `edit` / `apply_patch`；文本文件操作走 shell | 同左 |
 
-两个模式共用同一套 Shell、后台 jobs、`read_image`、按需 MCP 加载器、skills、提示词、token 水位、完整输出日志与压缩设置。PTC 模式额外挂载 `workspace-dependencies`（`load_workspace_dependencies`）与 `@deepseek-ai/dsh-tool-cordis`（`cordis_inspect`）；原生模式不挂载它们，也不放行 `skill` 工具。
+说明：
 
-## 功能
+- 两条模式只启用 `tool-fs` 的 `readImage`，所以图片可以读，文本文件读写必须走 shell。
+- 顶层 profile 已注册的 shell 工具会按实际注册名识别并合并进白名单，不依赖写死工具名。
+- PTC 模式下，模型只看到 `run_code`；其他能力只在程序内作为 `tools.*` 绑定出现。
 
-- **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文；工具定义里的 description 会剥离到 `<tool-contract>`（被 host 包装过的声明沿 `origin` 链或同名+结构校验找回原定义并回填描述，未命中 warn 一次），`default` / `examples` 留在原生参数 schema 中且不在 contract 重复注入。
-- **PTC 模式 `freehand-like-ptc`**：把根注册表换成插件自带的紧凑 PTC registry，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` 声明调用同一批工具；`tools:sdk` 系统提示词前半截取官方 `renderToolsSdk` 的固定说明，后半截只保留紧凑签名/类型，工具与参数注释改由 `<tool-contract>` 上下文消息承载。
-- **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及官方固定前半截 + 本插件生成的紧凑 `tools:sdk` 签名。工具/参数注释由同一次 bindings 快照渲染成 `<tool-contract>` 持久上下文消息：变化时沿用系统提示词的报旧语义，压缩遮蔽后按当前快照重建。
-- **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具：`tool-fs` 按配置推导、`tool-jobs`、启用 `workspace-dependencies` 时的 `load_workspace_dependencies`、`tool-cordis` 的 `cordis_inspect`，均按包名识别；当前 preset 作用域内实际注册的 shell 工具；MCP 按需加载器）。原生（非 PTC）模式额外挡掉 `skill`、`load_workspace_dependencies`、`cordis_inspect`；PTC 下约束的是程序内的 `tools.*` 绑定。
-- **Skills**：通过 `skill-filesystem` 的 `customSkillDirs` 附带官方 `@deepseek-ai/dsh-agent-preset/skills`（`dsh-doc`、`dsh-upgrade-plugin`）。原生模式的技能目录只展示明文落在真实文件系统目录里的技能（排除 app.asar 内的内置技能，以及 `official-plugins`、`personalized-pages` 这类由插件动态注册、没有明文目录的技能）；`/skill-name` 斜杠展开不经过该过滤（用户可手动触发展开任意 userInvocable 技能，如 `/dsh-doc`、`/office`）；PTC 模式不限制。自动注入可用技能目录，内容变化时才更新；目录提示按模式给出实际加载指令（原生 `skill({ name: "<name>" })`，PTC 在 `run_code` 里 `await tools.skill({ name: "<name>" })`）；支持 `/skill-name` 斜杠展开，并提供 `skill({ name })` 加载工具（沿用官方 `dsh-tool-skill` 的工具定义与调用语义；不加载其技能目录与 `/name` 处理，目录仍由本插件维护）。
-- **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行；同一批消息只注入一条，并去重技能目录、技能调用和 agent instructions。
-- **完整输出日志**：shell 作业写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在结果中提示路径。PTC 子调用按 `subCallId` 关联；独立且有输出的 `run_code` 才额外写 `run_code-*.log`。
-- **压缩设置**：设置页可配置自动压缩开关、触发比例、安全余量、保留策略、摘要模型与按模型覆盖；两个模式共用同一套配置。
-- **设置页与清理**：Web 设置页可视化上下文预算；清理接口只处理插件登记输出目录中的 `<session>/jobs/*.log`，并跳过仍在写入的活动文件。
+### 系统提示词
 
-## 环境要求
+- 默认读取 DSH 官方 minimal 预设中的人设前缀（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` 或 `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
+- 可用插件配置 `prompt.basePrompt` 覆盖为固定文本。
+- 关闭宿主默认的 runtime-context 系统段注入。
+- 系统提示词组装时只保留：人设前缀（只出现一次）、`tools:sdk`（PTC 工具签名）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃。
 
-- DSH `>=0.3.0-rc.2 <1.0.0-0`
-- Node 22（开发/打包）
-- 插件不安装宿主包；`@deepseek-ai/*` 由 DSH 提供，仅声明可选 peer `@deepseek-ai/dsh`。
+### 工具契约 `<tool-contract>`
 
-## 安装
+- 原生模式：模型看到的工具定义中，顶层 `description` 和参数里的 `description` 注解被剥掉；类型、`required`、`enum`、`const`、`default`、`examples` 保留。工具与参数说明改由一条 `<tool-contract>` 用户消息提供。
+- PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名；`run_code` 自身的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例放在 `<tool-contract>` 消息里。
+- 工具集合变化时，契约消息会带替换说明重新发布；工具被移除时发布失效说明；压缩把旧契约消息遮蔽后，下一步按当前工具快照重新建立。
+- 契约内容用 SHA-256 摘要去重，内容未变时不重复注入。
 
-发布到 npm 或私有 registry 后：
+### Token 水位
 
-```bash
-dsh plugin --profile web add dsh-preset-freehand-like
+每轮在用户消息、时间上下文或运行上下文触发时注入一条 `<system-reminder>`，例如：
+
+```text
+<system-reminder>
+[dsh-meter] turn 1 step 1 | context ~12,345 / 128,000 tokens | in 900 (cached 500) out 120
+</system-reminder>
 ```
 
-从源码本地打包：
+- 显示 turn/step、估算上下文 token、上下文窗口（可关）、输入 token（含缓存读取，缓存写入可开）、输出 token。
+- 同一批消息只注入一条水位；重复的技能调用和相同的 `AGENTS.md` 指令会被去掉。
+- 技能调用展开消息会被移到水位之后。
+- 不包含费用和耗时字段。
+- 上下文压力数据取自 `sessionProjections`；取不到时回退到 `tokenMeter.measure()`。
 
-```bash
-pnpm pack
-# 然后用 dsh plugin --profile web add 安装生成的 tgz
-```
+### 技能目录与 `/skill-name`
 
-## 配置
+- 每个受管 agent 在 pre-step 阶段获取可用技能；技能列表变化时才注入或更新一条 `<system-reminder>` 目录，条目格式为 `- 名称: 描述 (位置)`，描述默认截断到 500 字符。
+- 原生模式只保留文件系统目录中的技能（排除 `.asar` 归档内的技能）；PTC 模式保留所有模型可调用的技能。
+- 用户消息中的 `/skill-name`（小写字母、数字、连字符）会展开为对应技能的完整说明；要求技能可被用户调用，同名同形式只展开一次。
+- PTC 模式可通过 `tools.skill({ name })` 按需加载技能全文；原生模式不暴露 `skill` 工具，目录会给出 `SKILL.md` 路径。
 
-`cordis.patch.yml` 插入两个组件行：
+### 完整输出日志
 
-- `freehand-like-settings`：仅提供 Web 设置页 UI
-- `preset-freehand-like`：提供设置服务与 HTTP API，并注册两个 Agent preset
+默认目录：`$DSH_HOME/freehand-like/logs`（未设置 `DSH_HOME` 时为 `~/.dsh/freehand-like/logs`）。
 
-`preset-freehand-like` 的 `config.plugins` 是原生模式的插件表；`lib/preset.js` 会注册 `freehand-like`，再复用同一插件表、仅把 `tool-registry-native` 换成插件自带的 PTC registry（`lib/ptc-registry.js`）注册 `freehand-like-ptc`。关闭 `freehand-like-settings` 只隐藏设置页，不影响两个模式读取配置。
+- 后台作业日志：`<输出目录>/<sessionId>/jobs/<jobId>.log`
+  - 头部记录 `job_id`、`session_id`、`kind`、`started_at`、`tool_call_id`、命令。
+  - 正文按游标持续写入完整输出。
+  - 尾部记录 `status`、`finished_at`、`exit_code`、`detail`、`cause` 和 spill 旁路文件路径。
+- 内存环形缓冲丢失时，自动复制宿主的 spill 文件到同目录旁路文件：
+  - `<jobId>.stdout.log`
+  - `<jobId>.stderr.log`
+  - 多个流时为 `<jobId>.stream-N.log`
+- 没有子工具调用且有实际输出的纯 `run_code` 输出，会写到 `<输出目录>/<sessionId>/jobs/run_code-<callId>.log`，包含 description、代码和输出。
+- 工具结果第一个文本块前会插入日志提示：
+  - 运行中：`[freehand-like live output: <path>]`
+  - 完整：`[freehand-like full output: <path>]`
+  - 主日志残缺但有旁路文件：`[freehand-like full output: <sidecar>]` 加 `[freehand-like main log (partial): <main>]`
+  - 残缺且无旁路文件：`[freehand-like output log (incomplete; no spill file): <path>]`
+- 日志文件以 `0600` 权限创建；正在写入的活动文件在清理时跳过。
 
-`freehand-like` 预设按平台声明 `tool-bash` / `tool-pwsh`：Windows 默认启用 `tool-pwsh`，其它平台默认启用 `tool-bash`。DSH 会把它与顶层已启用的 shell 工具合并；`shell-registry` 记录实际注册出来的工具名，gate 与 output-log 都按实际名字处理。
+### 压缩与设置页
 
-```yaml
-# 提示词
-freehand-like-prompt:
-  basePrompt: null          # null 表示读取官方 minimal preset 的 persona prefix
+设置页注册在设置区，名称 **仿 Freehand 模式**，顺序 60。关闭设置页 UI 行只会隐藏页面，不影响已保存的设置和预设本身。
 
-# 工具门禁
-freehand-like-gate:
-  allowLoadTools: true
-  loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
+- **自动压缩**：默认关闭。关闭后不做自动压力压缩、模型切换压缩与超限补救；手动 `/compact` 始终可用。
+- **触发与保留**：触发比例（%）、安全余量（tokens）、原文保留比例（%）或固定保留（tokens）、摘要输出上限（tokens）。
+- **摘要与重试**：摘要模型（provider/model 成对选择）、未压到位重试次数、真正超限恢复次数。
+- **按模型自定义**：每个模型一张压缩方案卡，可添加、编辑、移除；未填写的字段继承全局值。
+- **上下文预算预览**：按当前会话模型（取不到时用目录默认模型）绘制窗口上限、模型最大输出、安全余量、触发比例线、实际触发点、原文保留、摘要上限。
+  - 消息预算 = 上下文窗口 − 模型最大输出
+  - 压力预算 = 消息预算 − 安全余量
+  - 实际触发点 = `min(floor(窗口 × 触发比例), 压力预算)`
+  - 原文保留为固定 token 或 `floor(消息预算 × 保留比例)`
+  - 原文保留不小于实际触发点时显示警告。
+- **保存行为**：只把显式填写的字段写入配置，空字段以 `unset` 清除覆盖并继承默认值；保存前校验输入和模型覆盖唯一性；配置版本冲突时拒绝保存并提示重试。
+- **恢复默认 / 放弃修改 / 保存设置**：分别清空全部覆盖、回到最近一次已保存快照、提交表单修改。
+- **清理缓存**：显示本插件日志的文件数、总大小、活动文件数和日志目录；刷新统计；确认后只删除本插件生成的日志文件，跳过活动日志，并尝试移除空的 `jobs/` 与 session 目录；不触碰会话、设置、skills 或其他插件缓存。
 
-# 水位
-freehand-like-meter:
-  enabled: true
-  includeContextWindow: true
-  includeCacheWrite: false
+设置页后端接口：
 
-# 技能目录与斜杠调用
-freehand-like-skills:
-  enabled: true
-  maxDescriptionChars: 500
-  slashInvocation: true
-
-# 完整输出日志
-freehand-like-output-log:
-  enabled: true
-  # outputDir 省略时使用 $DSH_HOME/freehand-like/logs
-  # 相对路径以包根目录为基准
-```
-
-压缩参数在设置页中配置，最终由官方 `BasicCompactionEngine` 校验并补齐默认值：
-
-| 字段 | 说明 |
-| --- | --- |
-| `auto` | 是否启用自动压缩；手动 `/compact` 不受影响 |
-| `thresholdRatio` | 上下文窗口触发比例，`(0, 1]` |
-| `headroomTokens` | 安全余量，非负整数 |
-| `retainRatio` / `retainTokens` | 原文保留策略，二选一 |
-| `maxTokens` | 摘要输出上限，正整数 |
-| `summarizationProvider` / `summarizationModel` | 摘要模型，成对填写 |
-| `compactionRetries` | 未压到位后的重试次数 |
-| `maxOverflowRetries` | 真正超限后的恢复次数 |
-| `modelPolicies` | 按 `provider + model` 覆盖上述字段 |
-
-## HTTP API
-
-设置页使用以下同源接口：
-
-| 方法 | 路径 | 说明 |
+| 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | 模型目录、默认模型、日志统计、官方默认压缩值 |
-| `GET` | `/freehand-like-settings/model-info?provider=&model=` | 单模型上下文窗口与默认最大输出 |
-| `POST` | `/freehand-like-settings/clear-logs` | 清理本插件生成的日志；跨站请求返回 403 |
+| `GET` | `/freehand-like-settings/state` | 返回模型目录、默认模型、日志统计、官方压缩默认值和错误信息 |
+| `GET` | `/freehand-like-settings/model-info?provider=&model=` | 查询模型上下文窗口与默认最大输出 |
+| `POST` | `/freehand-like-settings/clear-logs` | 同源清理日志并返回最新统计 |
 
-## 文件结构
+## 配置项
 
-| 文件 | 职责 |
+以下配置位于 `cordis.patch.yml` 的对应插件行；压缩参数由设置页管理。
+
+| 配置路径 | 默认值 | 效果 |
+| --- | --- | --- |
+| `prompt.basePrompt` | `null` | `null` 时读取官方 minimal 人设前缀；非空字符串时使用该文本 |
+| `gate.allowLoadTools` | `true` | 是否放行匹配规则的 MCP 按需加载器 |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP 加载器工具名匹配正则 |
+| `skills.enabled` | `true` | 注册技能工具、目录注入与斜杠展开 |
+| `skills.slashInvocation` | `true` | 是否展开 `/skill-name` |
+| `skills.maxDescriptionChars` | `500` | 技能目录中描述的最大字符数（最小 3） |
+| `meter.enabled` | `true` | 是否注入 token 水位 |
+| `meter.includeContextWindow` | `true` | 水位中是否显示 `/ 上下文窗口` |
+| `meter.includeCacheWrite` | `false` | 水位中是否显示 `cache write` |
+| `output-log.enabled` | `true` | 是否写完整输出日志 |
+| `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | 日志根目录；相对路径按包根目录解析 |
+
+## 兼容与限制
+
+- 适用 DSH `>=0.3.0-rc.2 <1.0.0-0`。
+- 两种模式都不提供文本文件读写/编辑工具；读写文件必须通过 shell。
+- 原生模式不暴露 `skill`、`load_workspace_dependencies`、`cordis_inspect`；后两者只在 PTC 模式挂载。
+- `load_workspace_dependencies` 仅在桌面 profile 且 DSH 主运行时环境变量 `DSH_PRIMARY_RUNTIME` 存在时挂载。
+- MCP 只放行匹配 `loaderPattern` 的加载器；其他 MCP 工具会被门禁挡住。
+- 自动压缩默认关闭；需要自动压缩时必须在设置页打开。
+- 输出日志会持续占用磁盘，需在设置页手动清理；活动日志无法删除。
+- `prompt.basePrompt` 为 `null` 时依赖官方 minimal 预设；如果宿主没有 `@deepseek-ai/dsh-web-app` 或 `@deepseek-ai/dsh-sdk-preset`，且未显式配置 `basePrompt`，插件会加载失败。
+- PTC 模式依赖官方 `PtcToolRegistry` 的入口结构；上游结构变化时，插件会在激活阶段直接报错，而不是静默降级。
+
+## 技术实现
+
+### 插件行与预设注册
+
+- `cordis.patch.yml` 插入两行：`preset-freehand-like`（设置服务、HTTP 路由、原生/PTC 预设注册）与 `freehand-like-settings`（只承载 Web 设置页 UI 行策略）。
+- `lib/preset.js` 的 `FreehandLikePreset` 在初始化时：
+  1. 安装 shell 注册观察器；
+  2. 挂载设置服务；
+  3. 注册原生预设；
+  4. 通过 `derivePtcPlugins` 把基础插件表中的原生根注册表替换为 `ptc-registry`，再追加 PTC 专属插件（`workspace-dependencies`、`tool-cordis`）；
+  5. 注册 PTC 预设；
+  6. 卸载时同时释放两个预设。
+- 设置行即使被禁用，预设行仍会从 Loader entry 的配置读取设置，因此设置继续生效。
+
+### 提示词控制
+
+- `lib/prompt.js` 通过 `createRequire` / `import.meta.resolve` 定位并解析官方 minimal 预设 YAML，提取 `persona.config.prefix`。
+- 调用 `systemPrompt.suppressRuntimeContext()` 关闭宿主 runtime-context 系统段。
+- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`tools:sdk`、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
+
+### 工具门禁
+
+- `lib/shell-registry.js` 包装 `tools.register`，记录依赖 `shell` / `terminals` 服务的条目实际注册的工具名，并按 Cordis scope 分组；顶层名与 scope 链取并集。
+- `lib/gate.js` 从预设 Loader 树推导基础工具：`tool-fs` 配置对应的工具、jobs 三个工具、skills 的 `skill`、`workspace-dependencies` 的 `load_workspace_dependencies`、`tool-cordis` 的 `cordis_inspect`。
+- 每次 `agent/created` 和 `tools/change` 时，对当前预设作用域的 agent 计算白名单并调用 `agent.ctx.tools.restrict({ allow })`；创建时严格失败回滚，工具变化时非严格重试 3 次。
+- 原生模式通过 `NATIVE_BLOCKED_TOOLS` 排除 `skill`、`load_workspace_dependencies`、`cordis_inspect`。
+
+### 紧凑工具定义与工具契约
+
+- `lib/ptc-sdk.js`：用官方 `renderToolsSdk` 取固定开头，在官方输出的 TypeScript 声明围栏处截断；自行渲染紧凑的 JSON Schema → TypeScript 类型签名；同时生成工具/参数注释文本。
+- `lib/ptc-registry.js`：继承官方 `PtcToolRegistry`，替换模型可见的 `run_code` 入口为空描述、无参数描述；`renderSdk` 返回紧凑签名，并把同一次 bindings 快照的注释存入 per-agent snapshot。
+- `lib/native-registry.js`：继承官方 `NativeToolRegistry`，对模型可见定义做 `description: ''` 与递归剥离 schema `description`；执行回调保持原定义不变，生成契约快照时通过 `origin` 链或同名加参数结构校验找回原始定义并回填描述。
+- `lib/tool-contract.js`：在 `agent/pre-step` 读取同一步的快照，若摘要与当前可见契约不同，追加 `<tool-contract>` 用户消息；支持替换通知、失效通知，并结合 `session.surface.replaceGeneration` 在压缩/替换后重新发布。
+
+### 技能
+
+- `lib/skills.js` 复用宿主 `skills` 服务，不加载官方 `dsh-tool-skill`，避免重复技能目录和重复 `/name` 逻辑。
+- `lib/skill-tool.js` 注册 `skill` 工具：校验技能名、检查模型可调用与可用性、返回 `name`、`provider`、`resourceBase`、`content`。
+- 目录注入与斜杠展开都在 `agent/pre-step` 完成；目录摘要基于 SHA-256，未变化不重复注入；技能调用消息由水位插件去重并移到末尾。
+
+### Token 水位
+
+- `lib/meter.js` 通过 preset scope 只给本预设 agent 挂监听。
+- 指标优先读取 `sessionProjections` 的 `contextPressure` / `tokenUsage`，失败时回退 `tokenMeter.measure()`。
+- 水位消息带 `source.kind = 'freehand-like-meter'`；宿主在 step 之后补写 runtime-context 时，用 microtask 追加一条晚到水位，进入下一步请求。
+- 同一批消息中清理重复技能目录、重复技能调用和相同文本的 `agent-instructions`。
+
+### 输出日志
+
+- `lib/output-log.js` 订阅当前 preset scope 的 jobs 事件流。
+- 通过 `session/event` 的 `tool/call`、`tool/ptc-dispatch-start`、`job/registered` 把 toolCallId 与 jobId 关联起来。
+- 用 `jobs.readAt(jobId, cursor, owner)` 增量读取输出，写入日志；`lossy` 时写标记并复制 spill 旁路文件。
+- 在 `tools/post-execute` 阶段根据 job 状态、旁路文件和纯 `run_code` 情况，把日志提示插到工具结果第一个文本块前。
+- `lib/log-cleanup.js` 只识别白名单文件名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$`，只遍历 `<root>/<session>/jobs`，跳过活动文件后删除并回收空目录。
+
+### 压缩、设置与国际化
+
+- `lib/compaction.js` 继承官方 `BasicCompactionEngine`；自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制；`compactNow` 不受自动开关限制。
+- `lib/official-compaction.js` 用最小 stub 上下文实例化 `BasicCompactionEngine`，让官方 schema 自行解析默认值，避免在本插件复制一份容易过期的默认配置。
+- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，并交给官方引擎解析出完整 `engineConfig`；`auto` 未填写时强制为 `false`。
+- `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
+- `lib/settings-route.js` 挂载 `/freehand-like-settings` 前缀路由；POST 清理日志检查 `Sec-Fetch-Site` 与 `Origin`/`Host` 同源。
+- `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，使用 React 或原生 DOM 回退渲染预算条、模型覆盖卡、校验提示和清理确认框。
+- `locale/*.json`、`locale/preset/*.json`、`locale/settings/*.json` 与 `client.js` 内置文案覆盖 8 种语言：`zh`、`en`、`ja`、`de`、`fr`、`es`、`pt`、`ru`。
+
+### 文件结构
+
+| 路径 | 作用 |
 | --- | --- |
-| `cordis.patch.yml` | 注入设置页行、基础 preset 配置与插件顺序 |
-| `lib/index.js` | 设置页 UI 宿主行、自动表单策略 |
-| `lib/preset.js` | 注册 `freehand-like` / `freehand-like-ptc`，提供设置服务与 HTTP API |
-| `lib/settings-service.js` | 设置读取/校验、热更新、模型查询、路由挂载 |
-| `lib/prompt.js` | 人设前缀、系统提示词裁剪与 PTC 提示段保留 |
-| `lib/ptc-sdk.js` | 截取官方 `tools:sdk` 固定前半截，并渲染紧凑签名与 `<tool-contract>` 注释文本 |
-| `lib/ptc-registry.js` | 紧凑 PTC root registry；缓存同一步 bindings 快照并挂载工具契约注入 |
-| `lib/native-registry.js` | 原生 compact root registry；剥 description、保留 `default` / `examples`；采集快照时沿 `origin` 链或同名+结构校验找回原定义并回填描述，未命中 warn 一次，供 `<tool-contract>` |
-| `lib/tool-contract.js` | `<tool-contract>` 上下文注入、按 section 报旧（`tools:sdk` / `tools:native`）与压缩后重建 |
-| `lib/gate.js` | 原生/PTC 工具白名单与 `tools.restrict` 门禁 |
-| `lib/shell-registry.js` | 记录各 scope 实际注册的 shell 工具名；gate / output-log 共用 |
-| `lib/compaction.js` | 继承官方压缩引擎并接入实时设置 |
-| `lib/official-compaction.js` | 用官方引擎解析默认压缩配置 |
-| `lib/preset-agents.js` | 判断 agent 是否属于当前 preset scope |
-| `lib/meter.js` | token 水位注入与重复上下文清理 |
-| `lib/skills.js` | 技能目录注入（提示按模式给出加载指令）、`/skill-name` 展开与 `skill` 工具接线 |
-| `lib/skill-tool.js` | 插件内注册的 `skill({ name })` 工具，沿用官方 `dsh-tool-skill` 的定义与语义，复用本插件技能目录与 `ctx.skills` |
-| `lib/output-log.js` | shell 与 PTC 子调用的完整输出日志 |
-| `lib/log-cleanup.js` | 日志扫描、清理与活动文件保护 |
-| `lib/settings-schema.js` | 设置表单 Schemastery schema |
-| `lib/settings.js` | 设置读取、校验与解析 |
-| `lib/settings-route.js` | 设置页 HTTP 路由 |
-| `locale/`、`locale/preset/` | 根行与 preset 行的多语言组件介绍 |
-| `client.js` | Web 设置页 UI、预算可视化与清理确认框 |
-
-## 安全边界
-
-- 工具门禁只放行预设树基础工具（`tool-fs` 按配置推导、`tool-jobs` 的作业工具、启用本插件 skills 组件时含 `skill`、启用 `workspace-dependencies` 时含 `load_workspace_dependencies`、启用 `tool-cordis` 时含 `cordis_inspect`，均按包名识别）、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；shell 工具不按包名猜测。原生模式挡掉 `skill`、`load_workspace_dependencies`、`cordis_inspect`。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
-- 宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
-- 日志清理只处理插件登记输出目录下 `<session>/jobs/*.log` 命名的文件，不删除会话、设置、skills 或其他目录。
-- 活动日志通过 `registerActiveLog` 登记，清理时跳过。
-- `/freehand-like-settings/clear-logs` 拒绝跨站请求。
-
-## 开发检查
-
-```bash
-find . -path ./node_modules -prune -o -path ./logs -prune -o \
-  \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
-```
+| `cordis.patch.yml` | 插件行、预设插件表、PTC 专属插件、基础配置 |
+| `lib/preset.js` | 原生/PTC 预设注册与设置读取 |
+| `lib/prompt.js` | 官方 minimal 人设解析与系统提示词过滤 |
+| `lib/gate.js` | 工具白名单与 `tools.restrict` 刷新 |
+| `lib/shell-registry.js` | 观察 shell/terminals 工具实际注册名 |
+| `lib/native-registry.js` | 原生紧凑工具注册表 |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC 紧凑注册表、SDK 签名与契约渲染 |
+| `lib/tool-contract.js` | `<tool-contract>` 上下文注入与报旧 |
+| `lib/skills.js` / `lib/skill-tool.js` | 技能目录、斜杠调用、`skill` 工具 |
+| `lib/meter.js` | token 水位注入与晚到 runtime-context 处理 |
+| `lib/output-log.js` | 完整工具输出日志与结果提示 |
+| `lib/log-cleanup.js` | 日志扫描、活动文件跳过与清理 |
+| `lib/compaction.js` | 自动压缩开关与官方压缩引擎适配 |
+| `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 设置校验、服务与 HTTP 路由 |
+| `client.js` | Web 设置页 |
+| `locale/` | 8 种语言元数据与设置页文案 |
 
 ## License
 
 MIT
+
+

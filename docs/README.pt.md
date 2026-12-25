@@ -2,155 +2,245 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [日本語](README.ja.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | **Português** | [Русский](README.ru.md)
 
-Suíte de presets de Agent “Freehand-like” para o DSH, com dois modos:
+Plugin de preset de agente mínimo para DeepSeek Harness (DSH). Após ativar, novas sessões ganham duas opções no seletor de presets de agente:
 
-| Modo | id | Forma de chamada |
+- **Modo Freehand-like** (`freehand-like`): usa diretamente o shell da plataforma, jobs em segundo plano e `read_image`.
+- **Modo Freehand-like PTC** (`freehand-like-ptc`): expõe apenas `run_code` e chama as mesmas capacidades dentro de programas.
+
+Ambos os presets incluem prompt de sistema controlado, catálogo de skills, medidor de tokens, logs completos de saída de ferramentas, página de configuração de compactação e limpeza de logs.
+
+Requer DSH: `>=0.3.0-rc.2 <1.0.0-0`.
+
+## Instalação e ativação
+
+Instale este diretório/repositório na página de plugins do DSH ou adicione-o a um perfil via CLI:
+
+```bash
+dsh plugin --profile <profile> add <diretório-do-plugin-ou-repositório>
+```
+
+`<profile>` é, por exemplo, `desktop` ou `web`. Após instalar e ativar, reinicie ou atualize o DSH e, em uma nova sessão, selecione **Modo Freehand-like** ou **Modo Freehand-like PTC** como preset de agente. O plugin não modifica outros presets.
+
+## Comportamento real
+
+### Presets e ferramentas disponíveis
+
+| Capacidade | Modo Freehand-like | Modo Freehand-like PTC |
 | --- | --- | --- |
-| Modo Freehand-like | `freehand-like` | Chamada nativa direta de ferramentas |
-| Modo Freehand-like PTC | `freehand-like-ptc` | O modelo chama diretamente apenas `run_code` e, dentro dos programas, invoca ferramentas por `tools.*` |
+| Ferramentas diretas | Shell da plataforma (Windows: `pwsh`, outros: `bash`), `read_image`, `job_output`, `job_list`, `job_kill`, carregadores MCP correspondentes | Apenas `run_code` |
+| Shell | Chamada direta | Chamar `tools.pwsh` ou `tools.bash` dentro do programa |
+| Leitura de imagens | `read_image` | `tools.read_image` |
+| Jobs em segundo plano | `job_output` / `job_list` / `job_kill` | `tools.job_output` / `tools.job_list` / `tools.job_kill` |
+| Carregamento de skills | Sem ferramenta `skill`; o catálogo indica a localização das skills e arquivos de texto são lidos via shell | `tools.skill({ name })` |
+| Dependências de execução | Não fornecidas | `tools.load_workspace_dependencies` (montado apenas no perfil desktop e quando `DSH_PRIMARY_RUNTIME` existe) |
+| Inspeção da API de execução | Não fornecida | `tools.cordis_inspect` (somente leitura) |
+| MCP | Só permite carregadores sob demanda que correspondam a `mcp__<server>__load_tools` | O mesmo carregador pode ser chamado dentro de programas |
+| Leitura/gravação/edição de arquivos | Sem `read` / `write` / `edit` / `apply_patch`; operações em arquivos de texto passam pelo shell | Igual |
 
-Os dois modos compartilham o mesmo Shell, jobs em segundo plano, `read_image`, carregador MCP sob demanda, skills, controle de prompt, medidor de tokens, logs completos de saída e configurações de compactação.
+Observações:
 
-## Funcionalidades
+- Ambos os modos ativam apenas `readImage` em `tool-fs`; imagens podem ser lidas, mas leitura e gravação de arquivos de texto devem passar pelo shell.
+- Ferramentas shell já registradas no perfil de nível superior são reconhecidas pelo nome real de registro e mescladas na allowlist; nenhum nome de ferramenta é fixado no código.
+- No modo PTC, o modelo vê apenas `run_code`; outras capacidades aparecem somente como bindings `tools.*` dentro de programas.
 
-- **Modo nativo `freehand-like`**: ferramentas nativas de shell (como `bash` / `pwsh`, identificadas pelo nome real registrado), jobs em segundo plano, `job_output` / `job_list` / `job_kill`, `read_image`, skills do sistema de arquivos, instruções do agente e contexto de tempo. O campo `description` das definições de ferramenta é removido para `<tool-contract>` (declarações envolvidas por um host recuperam a definição original pela cadeia `origin` ou por uma verificação de mesmo nome + estrutura de parâmetros e preenchem as descrições; se não encontrar, avisa uma vez); `default` / `examples` permanecem no schema nativo de parâmetros e não são duplicados no contrato.
-- **Modo PTC `freehand-like-ptc`**: substitui o registro raiz pelo registro PTC compacto do plugin. A única entrada que o modelo vê diretamente é `run_code`; os programas chamam as mesmas ferramentas pelas declarações `tools.*` geradas. A seção `tools:sdk` do prompt do sistema mantém apenas a estrutura de chamada (assinaturas/tipos), enquanto as anotações de ferramentas e parâmetros passam para a mensagem de contexto `<tool-contract>`.
-- **Prompt controlado**: por padrão lê o prefixo de persona do preset minimal oficial, ou pode ser sobrescrito com `prompt.basePrompt`. O contexto de execução do host é desativado, restando apenas a seção de persona, as seções de orientação de ferramentas MCP e a estrutura compacta de chamada `tools:sdk` gerada por este plugin. As anotações de ferramentas/parâmetros são renderizadas a partir do mesmo snapshot de bindings em uma mensagem de contexto persistente `<tool-contract>`: quando mudam, seguem a redação de substituição do prompt do sistema; após serem ocultadas pela compactação, são reconstruídas a partir do snapshot atual.
-- **Portão de ferramentas**: as raízes nativa e PTC usam a mesma lista de permissões (ferramentas básicas, ferramentas de shell registradas no escopo do preset atual e carregador MCP sob demanda). No PTC, o portão restringe os bindings `tools.*` dentro dos programas.
-- **Skills**: injeta automaticamente o catálogo de skills disponíveis e só o atualiza quando muda; a dica do catálogo indica a chamada real conforme o modo (nativo `skill({ name: "<name>" })`; PTC `await tools.skill({ name: "<name>" })` dentro de `run_code`); suporta expansão com barra `/skill-name` e fornece uma ferramenta de carregamento `skill({ name })` (seguindo a definição e a semântica de chamada da ferramenta oficial `dsh-tool-skill`; seu catálogo de skills e o tratamento de `/name` não são carregados, e o catálogo continua sendo mantido por este plugin).
-- **Medidor de tokens**: adiciona uma linha `[dsh-meter]` após mensagens do usuário, contexto de tempo ou contexto de execução. Apenas uma linha é injetada por lote, e catálogos de skills, invocações de skills e instruções de agente duplicados são removidos.
-- **Logs completos de saída**: jobs de shell são gravados em `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`, arquivos spill são copiados e o caminho é informado no resultado. Subchamadas PTC são associadas por `subCallId`; apenas um `run_code` independente com saída grava também `run_code-*.log`.
-- **Configurações de compactação**: a página de configurações permite ajustar a ativação da compactação automática, a proporção de disparo, a margem de segurança, a política de retenção, o modelo de resumo e as sobrescritas por modelo. Os dois modos compartilham a mesma configuração.
-- **Página de configurações e limpeza**: a página web de configurações visualiza o orçamento de contexto; a API de limpeza trata apenas arquivos `<session>/jobs/*.log` nos diretórios de saída registrados pelo plugin e ignora arquivos que ainda estão sendo escritos.
+### Prompt do sistema
 
-## Requisitos
+- Por padrão, lê o prefixo de persona do preset minimal oficial do DSH (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` ou `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
+- Pode ser substituído por texto fixo via `prompt.basePrompt`.
+- Desativa a injeção padrão da seção de sistema runtime-context do host.
+- Ao montar o prompt do sistema, mantém apenas: prefixo de persona (uma vez), `tools:sdk` (assinaturas de ferramentas PTC) e `mcp:<server>:tools` (orientações MCP sob demanda). Seções extras de prompt do sistema injetadas por outros plugins são descartadas.
 
-- DSH `>=0.3.0-rc.2 <1.0.0-0`
-- Node 22 (desenvolvimento/empacotamento)
-- O plugin não instala pacotes do host; `@deepseek-ai/*` é fornecido pelo DSH, e apenas o peer opcional `@deepseek-ai/dsh` é declarado.
+### Contrato de ferramentas `<tool-contract>`
 
-## Instalação
+- Modo nativo: nas definições de ferramentas visíveis ao modelo, a `description` de nível superior e as anotações `description` dos parâmetros são removidas; tipos, `required`, `enum`, `const`, `default` e `examples` permanecem. Descrições de ferramentas e parâmetros são fornecidas por uma mensagem de usuário `<tool-contract>`.
+- Modo PTC: `tools:sdk` mantém apenas o preâmbulo fixo oficial e as assinaturas de tipo compactas `declare const tools`; a `description` do `run_code` e as descrições de seus parâmetros ficam vazias; descrições de ferramentas/parâmetros, padrões e exemplos ficam na mensagem `<tool-contract>`.
+- Quando o conjunto de ferramentas muda, a mensagem de contrato é republicada com aviso de substituição; quando ferramentas são removidas, um aviso de retirada é publicado; se a compactação ocultar a mensagem de contrato antiga, ela é reconstruída a partir do snapshot atual de ferramentas na próxima etapa.
+- O conteúdo do contrato é deduplicado por digest SHA-256; se não mudar, não é injetado novamente.
 
-Após publicar no npm ou em um registro privado:
+### Medidor de tokens
 
-```bash
-dsh plugin --profile web add dsh-preset-freehand-like
+Uma vez por turno, quando acionado por mensagem de usuário, contexto de tempo ou contexto de execução, um `<system-reminder>` é injetado, por exemplo:
+
+```text
+<system-reminder>
+[dsh-meter] turn 1 step 1 | context ~12,345 / 128,000 tokens | in 900 (cached 500) out 120
+</system-reminder>
 ```
 
-Empacotamento local a partir do código-fonte:
+- Mostra turn/step, tokens estimados de contexto, janela de contexto (opcional), tokens de entrada (incluindo leituras de cache; gravações de cache opcionais) e tokens de saída.
+- Apenas um medidor é injetado por lote; invocações de skill duplicadas e instruções `AGENTS.md` idênticas são removidas.
+- Mensagens de expansão de invocação de skill são movidas para depois do medidor.
+- Não contém campos de custo nem tempo decorrido.
+- A pressão de contexto vem de `sessionProjections`; em caso de falha, cai para `tokenMeter.measure()`.
 
-```bash
-pnpm pack
-# Depois, instale o tgz gerado com: dsh plugin --profile web add <arquivo>
-```
+### Catálogo de skills e `/skill-name`
+
+- Cada agente gerenciado obtém as skills disponíveis no pre-step; somente quando a lista de skills muda um catálogo `<system-reminder>` é injetado ou atualizado, com entradas no formato `- nome: descrição (localização)` e descrição truncada em 500 caracteres por padrão.
+- O modo nativo mantém apenas skills em diretórios do sistema de arquivos (exclui skills dentro de arquivos `.asar`); o modo PTC mantém todas as skills invocáveis pelo modelo.
+- `/skill-name` em mensagens de usuário (letras minúsculas, dígitos, hífens) é expandido para as instruções completas da skill; a skill deve ser invocável pelo usuário e o mesmo nome e forma são expandidos apenas uma vez.
+- No modo PTC, `tools.skill({ name })` carrega o texto completo da skill sob demanda; o modo nativo não expõe a ferramenta `skill` e o catálogo informa o caminho de `SKILL.md`.
+
+### Logs completos de saída
+
+Diretório padrão: `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-like/logs` quando `DSH_HOME` não está definido).
+
+- Log de job em segundo plano: `<diretório-de-saída>/<sessionId>/jobs/<jobId>.log`
+  - O cabeçalho registra `job_id`, `session_id`, `kind`, `started_at`, `tool_call_id` e o comando.
+  - O corpo grava continuamente a saída completa conforme o cursor.
+  - O rodapé registra `status`, `finished_at`, `exit_code`, `detail`, `cause` e os caminhos dos sidecars spill.
+- Quando o buffer circular em memória perde dados, copia automaticamente os arquivos spill do host para sidecars no mesmo diretório:
+  - `<jobId>.stdout.log`
+  - `<jobId>.stderr.log`
+  - `<jobId>.stream-N.log` quando há vários fluxos
+- A saída pura de `run_code` com saída real e sem chamadas de subferramentas é gravada em `<diretório-de-saída>/<sessionId>/jobs/run_code-<callId>.log`, contendo description, código e saída.
+- Um aviso de log é inserido antes do primeiro bloco de texto do resultado da ferramenta:
+  - Em execução: `[freehand-like live output: <path>]`
+  - Completo: `[freehand-like full output: <path>]`
+  - Log principal parcial, mas há sidecar: `[freehand-like full output: <sidecar>]` mais `[freehand-like main log (partial): <main>]`
+  - Incompleto sem arquivo spill: `[freehand-like output log (incomplete; no spill file): <path>]`
+- Arquivos de log são criados com permissões `0600`; arquivos ativos sendo escritos são ignorados na limpeza.
+
+### Compactação e página de configuração
+
+A página de configuração é registrada na área de configurações como **Modo Freehand-like**, ordem 60. Desativar a linha de UI da página apenas oculta a página; não afeta as configurações salvas nem o preset em si.
+
+- **Compactação automática**: desativada por padrão. Quando desativada, não realiza compactação automática por pressão, compactação por troca de modelo nem recuperação de estouro; `/compact` manual continua funcionando.
+- **Disparo e retenção**: taxa de disparo (%), margem de segurança (tokens), taxa de retenção literal (%) ou retenção fixa (tokens), limite de saída do resumo (tokens).
+- **Resumo e tentativas**: modelo de resumo (provider/model escolhidos em par), tentativas de compactação insuficiente, tentativas de recuperação de estouro real.
+- **Substituições por modelo**: um cartão de esquema de compactação por modelo; adicionar, editar, remover; campos vazios herdam os valores globais.
+- **Prévia do orçamento de contexto**: com base no modelo da sessão atual (ou no modelo padrão do catálogo), desenha o limite da janela, a saída máxima do modelo, a margem de segurança, a linha da taxa de disparo, o ponto de disparo real, a retenção literal e o limite do resumo.
+  - Orçamento de mensagens = janela de contexto − saída máxima do modelo
+  - Orçamento de pressão = orçamento de mensagens − margem de segurança
+  - Ponto de disparo real = `min(floor(janela × taxa de disparo), orçamento de pressão)`
+  - A retenção literal é tokens fixos ou `floor(orçamento de mensagens × taxa de retenção)`
+  - Exibe aviso quando a retenção literal não é menor que o ponto de disparo real.
+- **Comportamento de salvamento**: apenas campos preenchidos explicitamente são gravados na configuração; campos vazios usam `unset` para limpar substituições e herdar padrões; antes de salvar, valida entradas e unicidade das substituições por modelo; um conflito de revisão de configuração rejeita o salvamento e solicita nova tentativa.
+- **Redefinir padrões / Descartar alterações / Salvar configurações**: limpam todas as substituições, retornam ao último snapshot salvo e enviam alterações do formulário, respectivamente.
+- **Limpar cache**: mostra quantidade de arquivos de log deste plugin, tamanho total, arquivos ativos e diretórios de log; atualiza estatísticas; após confirmação, exclui somente logs gerados por este plugin, ignora logs ativos e tenta remover diretórios `jobs/` e de sessão vazios; não toca em sessões, configurações, skills ou caches de outros plugins.
+
+APIs de backend da página de configuração:
+
+| Método | Caminho | Finalidade |
+| --- | --- | --- |
+| `GET` | `/freehand-like-settings/state` | Retorna catálogo de modelos, modelo padrão, estatísticas de logs, padrões oficiais de compactação e erros |
+| `GET` | `/freehand-like-settings/model-info?provider=&model=` | Consulta a janela de contexto e a saída máxima padrão de um modelo |
+| `POST` | `/freehand-like-settings/clear-logs` | Limpa logs em solicitações de mesma origem e retorna estatísticas atualizadas |
 
 ## Configuração
 
-`cordis.patch.yml` insere duas linhas de componente:
+Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patch.yml`; parâmetros de compactação são gerenciados pela página de configuração.
 
-- `freehand-like-settings`: fornece apenas a interface web de configurações
-- `preset-freehand-like`: fornece o serviço de configurações e a API HTTP, e registra os dois presets de Agent
-
-O `config.plugins` de `preset-freehand-like` é a lista de plugins do modo nativo. `lib/preset.js` registra `freehand-like` e depois reutiliza a mesma lista, substituindo apenas `tool-registry-native` pelo registro PTC do próprio plugin (`lib/ptc-registry.js`) para registrar `freehand-like-ptc`. Desativar `freehand-like-settings` apenas oculta a página de configurações; os dois modos continuam lendo sua configuração.
-
-O preset `freehand-like` declara `tool-bash` / `tool-pwsh` conforme a plataforma: o Windows ativa `tool-pwsh` por padrão e as demais plataformas ativam `tool-bash` por padrão. O DSH o combina com as ferramentas de shell ativadas no nível superior; `shell-registry` registra os nomes reais das ferramentas, e o portão e o log de saída usam esses nomes reais.
-
-```yaml
-# Prompt
-freehand-like-prompt:
-  basePrompt: null          # null significa ler o prefixo de persona do preset minimal oficial
-
-# Portão de ferramentas
-freehand-like-gate:
-  allowLoadTools: true
-  loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
-
-# Medidor de tokens
-freehand-like-meter:
-  enabled: true
-  includeContextWindow: true
-  includeCacheWrite: false
-
-# Catálogo de skills e invocação com barra
-freehand-like-skills:
-  enabled: true
-  maxDescriptionChars: 500
-  slashInvocation: true
-
-# Logs completos de saída
-freehand-like-output-log:
-  enabled: true
-  # Se outputDir for omitido, usa-se $DSH_HOME/freehand-like/logs
-  # Caminhos relativos são resolvidos em relação à raiz do pacote
-```
-
-Os parâmetros de compactação são configurados na página de configurações e, por fim, validados e completados com valores padrão pelo `BasicCompactionEngine` oficial:
-
-| Campo | Descrição |
-| --- | --- |
-| `auto` | Ativa ou não a compactação automática; `/compact` manual não é afetado |
-| `thresholdRatio` | Proporção de disparo da janela de contexto, `(0, 1]` |
-| `headroomTokens` | Margem de segurança, inteiro não negativo |
-| `retainRatio` / `retainTokens` | Política de retenção do texto original; escolha uma |
-| `maxTokens` | Limite de saída do resumo, inteiro positivo |
-| `summarizationProvider` / `summarizationModel` | Modelo de resumo; informe em par |
-| `compactionRetries` | Repetições quando o alvo não é atingido |
-| `maxOverflowRetries` | Recuperações após um estouro real |
-| `modelPolicies` | Sobrescreve os campos acima por `provider + model` |
-
-## API HTTP
-
-A página de configurações usa os seguintes endpoints de mesma origem:
-
-| Método | Caminho | Descrição |
+| Caminho de configuração | Padrão | Efeito |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | Catálogo de modelos, modelo padrão, estatísticas de logs e valores padrão oficiais de compactação |
-| `GET` | `/freehand-like-settings/model-info?provider=&model=` | Janela de contexto e saída máxima padrão de um modelo |
-| `POST` | `/freehand-like-settings/clear-logs` | Limpa os logs gerados por este plugin; requisições entre sites retornam 403 |
+| `prompt.basePrompt` | `null` | Com `null`, lê o prefixo de persona minimal oficial; string não vazia o substitui |
+| `gate.allowLoadTools` | `true` | Se permite carregadores MCP sob demanda que correspondam ao padrão |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex dos nomes de ferramentas de carregador MCP |
+| `skills.enabled` | `true` | Registra a ferramenta skill, injeção de catálogo e expansão por barra |
+| `skills.slashInvocation` | `true` | Se expande `/skill-name` |
+| `skills.maxDescriptionChars` | `500` | Máximo de caracteres de descrição no catálogo de skills (mínimo 3) |
+| `meter.enabled` | `true` | Se injeta o medidor de tokens |
+| `meter.includeContextWindow` | `true` | Se o medidor exibe `/ janela de contexto` |
+| `meter.includeCacheWrite` | `false` | Se o medidor exibe `cache write` |
+| `output-log.enabled` | `true` | Se grava logs completos de saída |
+| `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Raiz dos logs; caminhos relativos são resolvidos em relação à raiz do pacote |
 
-## Estrutura de arquivos
+## Compatibilidade e limitações
 
-| Arquivo | Responsabilidade |
+- Requer DSH `>=0.3.0-rc.2 <1.0.0-0`.
+- Nenhum dos modos fornece ferramentas de leitura/gravação/edição de arquivos de texto; E/S de arquivos deve passar pelo shell.
+- O modo nativo não expõe `skill`, `load_workspace_dependencies` nem `cordis_inspect`; os dois últimos são montados apenas no modo PTC.
+- `load_workspace_dependencies` é montado apenas no perfil desktop quando a variável de ambiente de runtime principal do DSH `DSH_PRIMARY_RUNTIME` existe.
+- MCP só permite carregadores que correspondam a `loaderPattern`; outras ferramentas MCP são bloqueadas pelo portão.
+- A compactação automática está desativada por padrão; ative-a na página de configuração quando necessário.
+- Os logs de saída continuam consumindo disco; limpe-os manualmente na página de configuração; logs ativos não podem ser excluídos.
+- Quando `prompt.basePrompt` é `null`, o plugin depende do preset minimal oficial; se o host não tiver `@deepseek-ai/dsh-web-app` ou `@deepseek-ai/dsh-sdk-preset` e `basePrompt` não estiver configurado explicitamente, o carregamento do plugin falha.
+- O modo PTC depende da estrutura de entrada do `PtcToolRegistry` oficial; se a estrutura upstream mudar, o plugin falha na ativação em vez de degradar silenciosamente.
+
+## Implementação técnica
+
+### Linhas de plugin e registro de presets
+
+- `cordis.patch.yml` insere duas linhas: `preset-freehand-like` (serviço de configurações, rotas HTTP, registro dos presets nativo/PTC) e `freehand-like-settings` (apenas carrega a política da linha de UI da página de configurações web).
+- `FreehandLikePreset` em `lib/preset.js`, na inicialização:
+  1. instala o observador de registro de shell;
+  2. monta o serviço de configurações;
+  3. registra o preset nativo;
+  4. via `derivePtcPlugins`, substitui o registro raiz nativo da tabela base de plugins por `ptc-registry` e acrescenta plugins exclusivos de PTC (`workspace-dependencies`, `tool-cordis`);
+  5. registra o preset PTC;
+  6. libera ambos os presets ao descarregar.
+- Mesmo com a linha de configurações desativada, a linha de preset continua lendo configurações da entrada do Loader; portanto, as configurações continuam valendo.
+
+### Controle do prompt
+
+- `lib/prompt.js` localiza e analisa o YAML do preset minimal oficial via `createRequire` / `import.meta.resolve`, extraindo `persona.config.prefix`.
+- Chama `systemPrompt.suppressRuntimeContext()` para desativar a seção de sistema runtime-context do host.
+- Em `system-prompt/assemble` com prioridade prepend, filtra seções e mantém apenas `deployment:persona-prefix`, `tools:sdk` e as que correspondem a `^mcp:.+:tools$`; mantém um único prefixo de persona e força o texto resolvido.
+
+### Portão de ferramentas
+
+- `lib/shell-registry.js` envolve `tools.register`, registra os nomes reais de ferramentas registradas por entradas dependentes dos serviços `shell` / `terminals` e os agrupa por escopo Cordis; une nomes de nível superior com a cadeia de escopos.
+- `lib/gate.js` deriva ferramentas base da árvore Loader do preset: ferramentas da configuração `tool-fs`, as três ferramentas de jobs, `skill` de skills, `load_workspace_dependencies` de `workspace-dependencies` e `cordis_inspect` de `tool-cordis`.
+- Em cada `agent/created` e `tools/change`, calcula a allowlist para agentes no escopo atual do preset e chama `agent.ctx.tools.restrict({ allow })`; rollback estrito em falha na criação, novas tentativas não estritas (3) em mudanças de ferramentas.
+- O modo nativo exclui `skill`, `load_workspace_dependencies` e `cordis_inspect` via `NATIVE_BLOCKED_TOOLS`.
+
+### Definições compactas de ferramentas e contrato de ferramentas
+
+- `lib/ptc-sdk.js`: obtém o preâmbulo fixo do `renderToolsSdk` oficial, corta na cerca de declaração TypeScript; renderiza ele mesmo assinaturas de tipo JSON Schema → TypeScript compactas; também gera texto de anotações de ferramenta/parâmetro.
+- `lib/ptc-registry.js`: estende o `PtcToolRegistry` oficial, substitui a entrada `run_code` visível ao modelo por descrição vazia e sem descrições de parâmetros; `renderSdk` retorna assinaturas compactas e armazena anotações do mesmo snapshot de bindings em um snapshot por agente.
+- `lib/native-registry.js`: estende o `NativeToolRegistry` oficial, aplica `description: ''` às definições visíveis ao modelo e remove recursivamente `description` do schema; os callbacks de execução permanecem inalterados da definição original; ao capturar um snapshot de contrato, resolve a definição original pela cadeia `origin` ou correspondência de nome + validação da estrutura de parâmetros e preenche as descrições.
+- `lib/tool-contract.js`: em `agent/pre-step` lê o snapshot da mesma etapa; se o digest diferir do contrato atualmente visível, anexa uma mensagem de usuário `<tool-contract>`; suporta avisos de substituição e retirada e republica após compactação/substituição usando `session.surface.replaceGeneration`.
+
+### Skills
+
+- `lib/skills.js` reutiliza o serviço `skills` do host e não carrega o `dsh-tool-skill` oficial, evitando catálogos de skills duplicados e lógica `/name` duplicada.
+- `lib/skill-tool.js` registra a ferramenta `skill`: valida o nome da skill, verifica invocabilidade pelo modelo e disponibilidade, retornando `name`, `provider`, `resourceBase` e `content`.
+- A injeção do catálogo e a expansão por barra acontecem em `agent/pre-step`; o digest do catálogo é baseado em SHA-256 e catálogos inalterados não são reinjetados; mensagens de invocação de skill são deduplicadas e movidas para o final pelo plugin de medidor.
+
+### Medidor de tokens
+
+- `lib/meter.js` anexa listeners apenas a agentes deste preset via escopo do preset.
+- As métricas preferem `contextPressure` / `tokenUsage` de `sessionProjections`, caindo para `tokenMeter.measure()` em falha.
+- Mensagens do medidor carregam `source.kind = 'freehand-like-meter'`; quando o host grava runtime-context após a etapa, um microtask anexa um medidor tardio para a próxima solicitação.
+- No mesmo lote, catálogos de skills duplicados, invocações de skill duplicadas e texto `agent-instructions` idêntico são limpos.
+
+### Logs de saída
+
+- `lib/output-log.js` assina o fluxo de eventos de jobs do escopo atual do preset.
+- Associa toolCallId a jobId via `tool/call`, `tool/ptc-dispatch-start` e `job/registered` de `session/event`.
+- Usa `jobs.readAt(jobId, cursor, owner)` para ler a saída incrementalmente e gravar logs; em `lossy`, grava um marcador e copia arquivos sidecar spill.
+- Em `tools/post-execute`, insere o aviso de log antes do primeiro bloco de texto do resultado da ferramenta conforme o status do job, os sidecars e o caso de `run_code` puro.
+- `lib/log-cleanup.js` reconhece apenas nomes de arquivo da allowlist `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$`, percorre apenas `<root>/<session>/jobs`, ignora arquivos ativos e depois exclui e recupera diretórios vazios.
+
+### Compactação, configuração e internacionalização
+
+- `lib/compaction.js` estende o `BasicCompactionEngine` oficial; o interruptor de compactação automática é controlado por `freehandLikeSettings.getEngineConfig().auto`; `compactNow` não é restrito pelo interruptor automático.
+- `lib/official-compaction.js` instancia `BasicCompactionEngine` com um contexto stub mínimo para que o schema oficial resolva os padrões por conta própria, evitando duplicar localmente um padrão que pode ficar obsoleto.
+- `lib/settings.js` faz validação estrita de campos, validação em par do modelo de resumo e validação de unicidade das substituições por modelo, e deixa o motor oficial resolver o `engineConfig` completo; `auto` é forçado para `false` quando não informado.
+- `lib/settings-service.js` fornece o serviço `freehandLikeSettings`, retenção de erros de validação, cache de consultas de catálogo/janela de modelos (5 minutos em sucesso, 15 segundos em erro), registro de diretórios de log e logs ativos, e recarga a quente via `loader/volatile-update`.
+- `lib/settings-route.js` monta rotas sob o prefixo `/freehand-like-settings`; o POST clear-logs verifica mesma origem via `Sec-Fetch-Site` e `Origin`/`Host`.
+- `client.js` carrega como módulo `window.__ModuleLoader__` e registra `settings.section`; lê/envia configuração via `ctx.configForms`; usa React ou fallback DOM nativo para renderizar barras de orçamento, cartões de substituição por modelo, avisos de validação e o diálogo de confirmação de limpeza.
+- `locale/*.json`, `locale/preset/*.json`, `locale/settings/*.json` e textos embutidos em `client.js` cobrem 8 idiomas: `zh`, `en`, `ja`, `de`, `fr`, `es`, `pt`, `ru`.
+
+### Estrutura de arquivos
+
+| Caminho | Finalidade |
 | --- | --- |
-| `cordis.patch.yml` | Insere linhas da página de configurações, configuração base do preset e ordem dos plugins |
-| `lib/index.js` | Linha host da interface de configurações e política automática de formulários |
-| `lib/preset.js` | Registra `freehand-like` / `freehand-like-ptc`, fornece o serviço de configurações e a API HTTP |
-| `lib/settings-service.js` | Leitura/validação de configurações, atualização a quente, consulta de modelos e montagem de rotas |
-| `lib/prompt.js` | Prefixo de persona, filtragem do prompt do sistema e retenção da seção PTC |
-| `lib/ptc-sdk.js` | Separa os bindings reais na estrutura de chamada `tools:sdk` e no texto de anotações `<tool-contract>` |
-| `lib/ptc-registry.js` | Registro PTC raiz compacto; armazena em cache o snapshot de bindings da mesma etapa e monta a injeção do contrato de ferramentas |
-| `lib/native-registry.js` | Registro nativo raiz compacto; remove descrições, preserva `default` / `examples`; ao capturar snapshots, recupera a definição original pela cadeia `origin` ou por uma verificação de mesmo nome + estrutura e preenche as descrições (avisa uma vez se não encontrar), para `<tool-contract>` |
-| `lib/tool-contract.js` | Injeção de contexto `<tool-contract>`, avisos de substituição por seção (`tools:sdk` / `tools:native`) e reconstrução após compactação |
-| `lib/gate.js` | Lista de permissões de ferramentas nativa/PTC e portão `tools.restrict` |
-| `lib/shell-registry.js` | Registra os nomes reais das ferramentas de shell por escopo; compartilhado pelo portão e pelo log de saída |
-| `lib/compaction.js` | Estende o motor de compactação oficial e conecta as configurações em tempo real |
-| `lib/official-compaction.js` | Resolve a configuração padrão de compactação usando o motor oficial |
-| `lib/preset-agents.js` | Determina se um agente pertence ao escopo do preset atual |
-| `lib/meter.js` | Injeção do medidor de tokens e limpeza de contextos duplicados |
-| `lib/skills.js` | Injeção do catálogo de skills (a dica indica a chamada conforme o modo), expansão de `/skill-name` e ligação da ferramenta `skill` |
-| `lib/skill-tool.js` | Ferramenta `skill({ name })` registrada no plugin segundo a definição e semântica oficiais de `dsh-tool-skill`; reutiliza o catálogo de skills do plugin e `ctx.skills` |
-| `lib/output-log.js` | Logs completos de saída para chamadas de shell e subchamadas PTC |
-| `lib/log-cleanup.js` | Varredura, limpeza e proteção de arquivos de log ativos |
-| `lib/settings-schema.js` | Schema Schemastery do formulário de configurações |
-| `lib/settings.js` | Leitura, validação e resolução das configurações |
-| `lib/settings-route.js` | Rotas HTTP da página de configurações |
-| `locale/`, `locale/preset/` | Apresentações multilíngues de componentes para as linhas raiz e de preset |
-| `client.js` | Interface web de configurações, visualização do orçamento e diálogo de confirmação da limpeza |
-
-## Limites de segurança
-
-- O portão de ferramentas só permite ferramentas básicas da árvore do preset (incluindo `skill` quando o componente de skills deste plugin está ativo), ferramentas de shell realmente registradas no escopo do preset atual e carregadores MCP que correspondam a `loaderPattern`. Não mapeia nomes de ferramentas por nome de pacote. No PTC, restringe os bindings `tools.*`; `run_code` é a própria entrada.
-- Outras ferramentas montadas diretamente por plugins do host no escopo do próprio agente (por exemplo `cua_run_code` quando `dsh-cua` está ativo) ficam fora deste portão.
-- A limpeza de logs processa apenas arquivos chamados `<session>/jobs/*.log` nos diretórios de saída registrados por este plugin; não apaga sessões, configurações, skills ou outros diretórios.
-- Logs ativos são registrados via `registerActiveLog` e ignorados durante a limpeza.
-- `/freehand-like-settings/clear-logs` rejeita requisições entre sites.
-
-## Verificação de desenvolvimento
-
-```bash
-find . -path ./node_modules -prune -o -path ./logs -prune -o \
-  \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
-```
+| `cordis.patch.yml` | Linhas de plugin, tabelas de plugins de preset, plugins exclusivos de PTC, configuração base |
+| `lib/preset.js` | Registro de presets nativo/PTC e leitura de configurações |
+| `lib/prompt.js` | Resolução da persona minimal oficial e filtragem do prompt do sistema |
+| `lib/gate.js` | Allowlist de ferramentas e atualização de `tools.restrict` |
+| `lib/shell-registry.js` | Observa nomes reais de ferramentas shell/terminals registradas |
+| `lib/native-registry.js` | Registro compacto nativo de ferramentas |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | Registro compacto PTC, assinaturas SDK e renderização de contrato |
+| `lib/tool-contract.js` | Injeção de contexto `<tool-contract>` e avisos de substituição |
+| `lib/skills.js` / `lib/skill-tool.js` | Catálogo de skills, invocação por barra e ferramenta `skill` |
+| `lib/meter.js` | Injeção do medidor de tokens e tratamento tardio de runtime-context |
+| `lib/output-log.js` | Logs completos de saída de ferramentas e avisos de resultado |
+| `lib/log-cleanup.js` | Varredura de logs, omissão de arquivos ativos e limpeza |
+| `lib/compaction.js` | Interruptor de compactação automática e adaptação do motor oficial |
+| `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Validação de configurações, serviço e rotas HTTP |
+| `client.js` | Página de configurações web |
+| `locale/` | Metadados e textos da página de configurações em 8 idiomas |
 
 ## License
 

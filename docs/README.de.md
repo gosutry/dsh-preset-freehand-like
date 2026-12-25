@@ -2,157 +2,248 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [日本語](README.ja.md) | **Deutsch** | [Español](README.es.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Русский](README.ru.md)
 
-Die „Freehand-like“-Agent-Preset-Suite für DSH mit zwei Modi:
+Ein minimales Agent-Preset-Plugin für DeepSeek Harness (DSH). Nach der Aktivierung bietet die Agent-Preset-Auswahl für neue Sitzungen zwei Optionen:
 
-| Modus | id | Aufrufart |
+- **Freehand-ähnlicher Modus** (`freehand-like`): nutzt die Plattform-Shell, Hintergrundjobs und `read_image` direkt.
+- **Freehand-ähnlicher PTC-Modus** (`freehand-like-ptc`): stellt nur `run_code` bereit und ruft dieselben Fähigkeiten innerhalb von Programmen auf.
+
+Beide Presets enthalten einen kontrollierten System-Prompt, einen Skill-Katalog, einen Token-Meter, vollständige Werkzeug-Ausgabeprotokolle, eine Einstellungsseite für die Komprimierung und eine Protokollbereinigung.
+
+Erfordert DSH: `>=0.3.0-rc.2 <1.0.0-0`.
+
+## Installation und Aktivierung
+
+Installieren Sie dieses Verzeichnis/dieses Repository über die DSH-Plugin-Seite oder fügen Sie es per CLI einem Profil hinzu:
+
+```bash
+dsh plugin --profile <profile> add <Plugin-Verzeichnis-oder-Repository>
+```
+
+`<profile>` ist z. B. `desktop` oder `web`. Nach Installation und Aktivierung DSH neu starten oder aktualisieren und in einer neuen Sitzung als Agent-Preset **Freehand-ähnlicher Modus** oder **Freehand-ähnlicher PTC-Modus** wählen. Andere Presets werden nicht verändert.
+
+## Tatsächliches Verhalten
+
+### Presets und verfügbare Werkzeuge
+
+| Fähigkeit | Freehand-ähnlicher Modus | Freehand-ähnlicher PTC-Modus |
 | --- | --- | --- |
-| Freehand-like-Modus | `freehand-like` | Native direkte Werkzeugaufrufe |
-| Freehand-like-PTC-Modus | `freehand-like-ptc` | Das Modell ruft direkt nur `run_code` auf und innerhalb von Programmen Werkzeuge über `tools.*` |
+| Direkte Werkzeuge | Plattform-Shell (Windows: `pwsh`, sonst: `bash`), `read_image`, `job_output`, `job_list`, `job_kill`, passende MCP-Loader | Nur `run_code` |
+| Shell | Direkter Aufruf | `tools.pwsh` oder `tools.bash` im Programm aufrufen |
+| Bildlesen | `read_image` | `tools.read_image` |
+| Hintergrundjobs | `job_output` / `job_list` / `job_kill` | `tools.job_output` / `tools.job_list` / `tools.job_kill` |
+| Skill-Laden | Kein `skill`-Werkzeug; der Katalog nennt Skill-Pfade, Textdateien werden per Shell gelesen | `tools.skill({ name })` |
+| Laufzeitabhängigkeiten | Nicht verfügbar | `tools.load_workspace_dependencies` (nur im Desktop-Profil gemountet, wenn `DSH_PRIMARY_RUNTIME` existiert) |
+| Laufzeit-API-Inspektion | Nicht verfügbar | `tools.cordis_inspect` (schreibgeschützt) |
+| MCP | Nur bedarfsgesteuerte Loader passend zu `mcp__<server>__load_tools` werden zugelassen | Derselbe Loader ist im Programm aufrufbar |
+| Datei lesen/schreiben/bearbeiten | Kein `read` / `write` / `edit` / `apply_patch`; Textdateioperationen laufen über die Shell | Ebenso |
 
-Beide Modi teilen sich Shell, Hintergrund-Jobs, `read_image`, den On-Demand-MCP-Lader, Skills, Prompt-Steuerung, Token-Meter, vollständige Ausgabeprotokolle und Kompaktierungseinstellungen.
+Hinweise:
 
-## Funktionen
+- In beiden Modi ist in `tool-fs` nur `readImage` aktiviert; Bilder können gelesen werden, Textdateien müssen über die Shell gelesen und geschrieben werden.
+- Shell-Werkzeuge, die bereits im Top-Level-Profil registriert sind, werden anhand ihres tatsächlichen Registrierungsnamens erkannt und in die Whitelist übernommen; Werkzeugnamen werden nicht fest verdrahtet.
+- Im PTC-Modus sieht das Modell nur `run_code`; andere Fähigkeiten erscheinen nur als `tools.*`-Bindings in Programmen.
 
-- **Nativmodus `freehand-like`**: native Shell-Werkzeuge (z. B. `bash` / `pwsh`, erkannt an den tatsächlich registrierten Namen), Hintergrund-Jobs, `job_output` / `job_list` / `job_kill`, `read_image`, Dateisystem-Skills, Agent-Anweisungen und Zeitkontext. Das `description`-Feld in Werkzeugdefinitionen wird in `<tool-contract>` ausgelagert (von einem Host umhüllte Deklarationen finden die Originaldefinition über die `origin`-Kette oder eine Gleichnamigkeits- + Parameterstruktur-Prüfung und füllen Beschreibungen nach; ein fehlgeschlagener Treffer warnt einmal); `default` / `examples` bleiben im nativen Parameterschema und werden im Contract nicht doppelt eingefügt.
-- **PTC-Modus `freehand-like-ptc`**: ersetzt die Root-Registry durch die kompakte PTC-Registry des Plugins. Der einzige Einstieg, den das Modell direkt sieht, ist `run_code`; Programme rufen dieselben Werkzeuge über die generierten `tools.*`-Deklarationen auf. Der Systemprompt-Abschnitt `tools:sdk` enthält nur das Aufrufgerüst (Signaturen/Typen); Werkzeug- und Parameterbeschreibungen werden in der `<tool-contract>`-Kontextnachricht geführt.
-- **Kontrollierter Prompt**: liest standardmäßig den Persona-Prefix des offiziellen minimal Presets und kann mit `prompt.basePrompt` überschrieben werden. Der Runtime-Kontext des Hosts wird deaktiviert; erhalten bleiben nur der Persona-Abschnitt, MCP-Werkzeughinweise und das kompakte `tools:sdk`-Aufrufgerüst dieses Plugins. Werkzeug-/Parameterbeschreibungen werden aus demselben Bindings-Snapshot in eine dauerhafte `<tool-contract>`-Kontextnachricht gerendert: Bei Änderungen folgen sie der Ersetzungsformulierung des Systemprompts; nach dem Verbergen durch Kompaktierung werden sie aus dem aktuellen Snapshot neu aufgebaut.
-- **Werkzeug-Gate**: Native und PTC-Roots nutzen dieselbe Allowlist (Basiswerkzeuge, im aktuellen Preset-Scope registrierte Shell-Werkzeuge und der On-Demand-MCP-Lader). Unter PTC beschränkt das Gate die `tools.*`-Bindings innerhalb von Programmen.
-- **Skills**: fügt den Katalog verfügbarer Skills automatisch ein und aktualisiert ihn nur bei Änderungen; der Kataloghinweis nennt den tatsächlichen Aufruf für den aktuellen Modus (nativ `skill({ name: "<name>" })`; PTC `await tools.skill({ name: "<name>" })` in `run_code`); unterstützt die Slash-Erweiterung `/skill-name` und stellt ein `skill({ name })`-Ladewerkzeug bereit (nach der offiziellen `dsh-tool-skill`-Werkzeugdefinition und Aufrufsemantik; dessen Skill-Katalog und `/name`-Behandlung werden nicht geladen, der Katalog bleibt beim Plugin).
-- **Token-Meter**: fügt nach Benutzernachrichten, Zeitkontext oder Runtime-Kontext eine `[dsh-meter]`-Zeile hinzu. Pro Batch wird nur eine Zeile eingefügt; doppelte Skill-Kataloge, Skill-Aufrufe und Agent-Anweisungen werden entfernt.
-- **Vollständige Ausgabeprotokolle**: Shell-Jobs werden nach `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log` geschrieben, Spill-Dateien werden kopiert und Pfade im Ergebnis mitgeteilt. PTC-Unteraufrufe werden über `subCallId` verknüpft; nur ein eigenständiges `run_code` mit Ausgabe schreibt zusätzlich `run_code-*.log`.
-- **Kompaktierungseinstellungen**: Die Einstellungsseite konfiguriert automatische Kompaktierung, Auslöseanteil, Sicherheitsreserve, Aufbewahrungsrichtlinie, Zusammenfassungsmodell und Modell-Overrides. Beide Modi teilen sich dieselbe Konfiguration.
-- **Einstellungsseite und Bereinigung**: Die Webeinstellungsseite visualisiert das Kontextbudget; die Bereinigungs-API verarbeitet nur `<session>/jobs/*.log` in vom Plugin registrierten Ausgabeverzeichnissen und überspringt Dateien, die noch geschrieben werden.
+### System-Prompt
 
-## Voraussetzungen
+- Standardmäßig wird das Persona-Präfix aus dem offiziellen DSH-Minimal-Preset gelesen (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` oder `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
+- Kann über `prompt.basePrompt` mit festem Text überschrieben werden.
+- Deaktiviert die standardmäßige Injektion des runtime-context-Systemabschnitts des Hosts.
+- Beim Zusammenbau des System-Prompts bleiben nur erhalten: Persona-Präfix (einmal), `tools:sdk` (PTC-Werkzeugsignaturen) und `mcp:<server>:tools` (bedarfsgesteuerte MCP-Hinweise). Zusätzliche System-Prompt-Abschnitte anderer Plugins werden verworfen.
 
-- DSH `>=0.3.0-rc.2 <1.0.0-0`
-- Node 22 (Entwicklung/Paketierung)
-- Das Plugin installiert keine Host-Pakete; `@deepseek-ai/*` wird von DSH bereitgestellt, nur der optionale Peer `@deepseek-ai/dsh` wird deklariert.
+### Werkzeugvertrag `<tool-contract>`
 
-## Installation
+- Nativer Modus: In modellsichtbaren Werkzeugdefinitionen werden die oberste `description` und `description`-Annotationen in Parametern entfernt; Typen, `required`, `enum`, `const`, `default` und `examples` bleiben erhalten. Werkzeug- und Parameterbeschreibungen liefert stattdessen eine `<tool-contract>`-Benutzernachricht.
+- PTC-Modus: `tools:sdk` enthält nur die offizielle feste Einleitung und kompakte `declare const tools`-Typsignaturen; die `description` von `run_code` und seine Parameterbeschreibungen sind leer; Werkzeugbeschreibungen, Parameterbeschreibungen, Standardwerte und Beispiele stehen in der `<tool-contract>`-Nachricht.
+- Ändert sich die Werkzeugmenge, wird die Vertragsnachricht mit Ersetzungshinweis neu veröffentlicht; werden Werkzeuge entfernt, wird ein Ungültigkeitshinweis veröffentlicht; blendet die Komprimierung die alte Vertragsnachricht aus, wird sie im nächsten Schritt aus dem aktuellen Werkzeug-Snapshot neu aufgebaut.
+- Vertragsinhalte werden per SHA-256-Digest dedupliziert; unveränderte Inhalte werden nicht erneut injiziert.
 
-Nach der Veröffentlichung auf npm oder einer privaten Registry:
+### Token-Meter
 
-```bash
-dsh plugin --profile web add dsh-preset-freehand-like
+Pro Runde wird bei Auslösung durch eine Benutzernachricht, einen Zeitkontext oder einen Laufzeitkontext ein `<system-reminder>` injiziert, zum Beispiel:
+
+```text
+<system-reminder>
+[dsh-meter] turn 1 step 1 | context ~12,345 / 128,000 tokens | in 900 (cached 500) out 120
+</system-reminder>
 ```
 
-Lokale Paketierung aus dem Quellcode:
+- Zeigt Turn/Step, geschätzte Kontext-Tokens, Kontextfenster (optional), Eingabe-Tokens (inkl. Cache-Lesevorgängen; Cache-Schreibvorgänge optional) und Ausgabe-Tokens.
+- Pro Batch wird nur ein Meter injiziert; doppelte Skill-Aufrufe und identische `AGENTS.md`-Anweisungen werden entfernt.
+- Nachrichten zur Skill-Aufrufexpansion werden hinter das Meter verschoben.
+- Enthält keine Kosten- oder Laufzeitfelder.
+- Der Kontextdruck stammt aus `sessionProjections`; bei Fehlern wird auf `tokenMeter.measure()` zurückgefallen.
 
-```bash
-pnpm pack
-# Anschließend die erzeugte tgz mit dsh plugin --profile web add <Datei> installieren
-```
+### Skill-Katalog und `/skill-name`
+
+- Jeder verwaltete Agent ruft im Pre-Step verfügbare Skills ab; nur bei Änderung der Skill-Liste wird ein `<system-reminder>`-Katalog injiziert oder aktualisiert. Einträge haben das Format `- Name: Beschreibung (Ort)`, Beschreibungen werden standardmäßig auf 500 Zeichen gekürzt.
+- Der native Modus behält nur Skills in Dateisystemverzeichnissen (Skills in `.asar`-Archiven werden ausgeschlossen); der PTC-Modus behält alle modellaufrufbaren Skills.
+- `/skill-name` in Benutzernachrichten (Kleinbuchstaben, Ziffern, Bindestriche) wird in die vollständige Skill-Anweisung expandiert; der Skill muss benutzeraufrufbar sein, gleicher Name und gleiche Form werden nur einmal expandiert.
+- Im PTC-Modus lädt `tools.skill({ name })` den vollständigen Skill-Text bedarfsgesteuert; der native Modus stellt das `skill`-Werkzeug nicht bereit, der Katalog nennt den `SKILL.md`-Pfad.
+
+### Vollständige Ausgabeprotokolle
+
+Standardverzeichnis: `$DSH_HOME/freehand-like/logs` (oder `~/.dsh/freehand-like/logs`, wenn `DSH_HOME` nicht gesetzt ist).
+
+- Hintergrundjob-Protokoll: `<Ausgabeverzeichnis>/<sessionId>/jobs/<jobId>.log`
+  - Kopfzeile enthält `job_id`, `session_id`, `kind`, `started_at`, `tool_call_id` und den Befehl.
+  - Der Body schreibt die vollständige Ausgabe fortlaufend per Cursor.
+  - Fußzeile enthält `status`, `finished_at`, `exit_code`, `detail`, `cause` und Spill-Sidecar-Pfade.
+- Geht der In-Memory-Ringpuffer verloren, werden Host-Spill-Dateien automatisch als Sidecars im selben Verzeichnis kopiert:
+  - `<jobId>.stdout.log`
+  - `<jobId>.stderr.log`
+  - `<jobId>.stream-N.log` bei mehreren Streams
+- Reine `run_code`-Ausgaben mit tatsächlicher Ausgabe und ohne Unterwerkzeugaufrufe werden nach `<Ausgabeverzeichnis>/<sessionId>/jobs/run_code-<callId>.log` geschrieben, inklusive Beschreibung, Code und Ausgabe.
+- Vor dem ersten Textblock des Werkzeugergebnisses wird ein Protokollhinweis eingefügt:
+  - Laufend: `[freehand-like live output: <path>]`
+  - Vollständig: `[freehand-like full output: <path>]`
+  - Hauptprotokoll unvollständig, aber Sidecar vorhanden: `[freehand-like full output: <sidecar>]` plus `[freehand-like main log (partial): <main>]`
+  - Unvollständig und keine Spill-Datei: `[freehand-like output log (incomplete; no spill file): <path>]`
+- Protokolldateien werden mit Rechten `0600` erstellt; aktiv beschriebene Dateien werden bei der Bereinigung übersprungen.
+
+### Komprimierung und Einstellungsseite
+
+Die Einstellungsseite wird im Einstellungsbereich als **Freehand-ähnlicher Modus** mit Reihenfolge 60 registriert. Das Deaktivieren der UI-Zeile blendet nur die Seite aus; gespeicherte Einstellungen und das Preset selbst bleiben unberührt.
+
+- **Automatische Komprimierung**: standardmäßig aus. Im ausgeschalteten Zustand finden keine automatische Druckkomprimierung, Modellwechsel-Komprimierung oder Überlaufwiederherstellung statt; manuelles `/compact` funktioniert weiterhin.
+- **Auslöser und Aufbewahrung**: Auslöseanteil (%), Sicherheitsreserve (Tokens), wörtlicher Aufbewahrungsanteil (%) oder feste Aufbewahrung (Tokens), Zusammenfassungslimit (Tokens).
+- **Zusammenfassung und Wiederholungen**: Zusammenfassungsmodell (Provider/Modell als Paar), Wiederholungen bei unzureichender Komprimierung, Wiederholungen zur echten Überlaufwiederherstellung.
+- **Modellüberschreibungen**: eine Komprimierungs-Schemakarte pro Modell; hinzufügen, bearbeiten, entfernen; leere Felder erben globale Werte.
+- **Kontextbudget-Vorschau**: basierend auf dem aktuellen Sitzungsmodell (oder dem Standardmodell des Katalogs) werden Fensterlimit, maximale Modellausgabe, Sicherheitsreserve, Auslöseanteilslinie, tatsächlicher Auslösepunkt, wörtliche Aufbewahrung und Zusammenfassungslimit dargestellt.
+  - Nachrichtenbudget = Kontextfenster − maximale Modellausgabe
+  - Druckbudget = Nachrichtenbudget − Sicherheitsreserve
+  - Tatsächlicher Auslösepunkt = `min(floor(Fenster × Auslöseanteil), Druckbudget)`
+  - Wörtliche Aufbewahrung = feste Tokens oder `floor(Nachrichtenbudget × Aufbewahrungsanteil)`
+  - Warnung, wenn die wörtliche Aufbewahrung nicht kleiner als der tatsächliche Auslösepunkt ist.
+- **Speicherverhalten**: Nur explizit ausgefüllte Felder werden in die Konfiguration geschrieben; leere Felder werden per `unset` gelöscht und erben Standardwerte; vor dem Speichern werden Eingaben und Eindeutigkeit der Modellüberschreibungen validiert; bei Konfigurationsrevisionskonflikt wird das Speichern abgelehnt und eine Wiederholung empfohlen.
+- **Standard wiederherstellen / Änderungen verwerfen / Einstellungen speichern**: alle Überschreibungen löschen, zum letzten gespeicherten Snapshot zurückkehren bzw. Formularänderungen übermitteln.
+- **Cache leeren**: zeigt Dateianzahl, Gesamtgröße, aktive Dateien und Protokollverzeichnisse dieses Plugins; aktualisiert Statistiken; löscht nach Bestätigung nur von diesem Plugin erzeugte Protokolle, überspringt aktive Protokolle und versucht, leere `jobs/`- und Sitzungsverzeichnisse zu entfernen; berührt keine Sitzungen, Einstellungen, Skills oder andere Plugin-Caches.
+
+Backend-APIs der Einstellungsseite:
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| `GET` | `/freehand-like-settings/state` | Liefert Modellkatalog, Standardmodell, Protokollstatistik, offizielle Komprimierungs-Standardwerte und Fehler |
+| `GET` | `/freehand-like-settings/model-info?provider=&model=` | Fragt Kontextfenster und standardmäßige maximale Ausgabe eines Modells ab |
+| `POST` | `/freehand-like-settings/clear-logs` | Löscht Protokolle bei Same-Origin-Anfragen und liefert aktualisierte Statistiken |
 
 ## Konfiguration
 
-`cordis.patch.yml` fügt zwei Komponentenzeilen ein:
+Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch.yml`; Komprimierungsparameter werden über die Einstellungsseite verwaltet.
 
-- `freehand-like-settings`: stellt nur die Weboberfläche der Einstellungsseite bereit
-- `preset-freehand-like`: stellt den Einstellungsdienst und die HTTP-API bereit und registriert beide Agent-Presets
-
-`config.plugins` von `preset-freehand-like` ist die Plugin-Liste für den Nativmodus. `lib/preset.js` registriert `freehand-like` und verwendet dieselbe Liste erneut, wobei nur `tool-registry-native` durch die plugin-eigene PTC-Registry (`lib/ptc-registry.js`) ersetzt wird, um `freehand-like-ptc` zu registrieren. Das Deaktivieren von `freehand-like-settings` blendet nur die Einstellungsseite aus; beide Modi lesen ihre Konfiguration weiterhin.
-
-Das `freehand-like`-Preset deklariert `tool-bash` / `tool-pwsh` je nach Plattform: Unter Windows ist `tool-pwsh` standardmäßig aktiv, auf anderen Plattformen `tool-bash`. DSH führt sie mit den global aktivierten Shell-Werkzeugen zusammen; `shell-registry` erfasst die tatsächlich registrierten Werkzeugnamen, und Gate sowie Output-Log verwenden diese Namen.
-
-```yaml
-# Prompt
-freehand-like-prompt:
-  basePrompt: null          # null bedeutet: Persona-Prefix des offiziellen minimal Presets lesen
-
-# Werkzeug-Gate
-freehand-like-gate:
-  allowLoadTools: true
-  loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
-
-# Token-Meter
-freehand-like-meter:
-  enabled: true
-  includeContextWindow: true
-  includeCacheWrite: false
-
-# Skill-Katalog und Slash-Aufruf
-freehand-like-skills:
-  enabled: true
-  maxDescriptionChars: 500
-  slashInvocation: true
-
-# Vollständige Ausgabeprotokolle
-freehand-like-output-log:
-  enabled: true
-  # Ohne outputDir wird $DSH_HOME/freehand-like/logs verwendet
-  # Relative Pfade werden relativ zum Paket-Root aufgelöst
-```
-
-Kompaktierungsparameter werden auf der Einstellungsseite konfiguriert und schließlich von der offiziellen `BasicCompactionEngine` validiert und mit Standardwerten ergänzt:
-
-| Feld | Beschreibung |
-| --- | --- |
-| `auto` | Ob automatische Kompaktierung aktiv ist; manuelles `/compact` bleibt unberührt |
-| `thresholdRatio` | Auslöseanteil des Kontextfensters, `(0, 1]` |
-| `headroomTokens` | Sicherheitsreserve, nicht-negative Ganzzahl |
-| `retainRatio` / `retainTokens` | Aufbewahrungsrichtlinie für Originaltext, eines von beiden |
-| `maxTokens` | Obergrenze der Zusammenfassung, positive Ganzzahl |
-| `summarizationProvider` / `summarizationModel` | Zusammenfassungsmodell, paarweise angeben |
-| `compactionRetries` | Wiederholungen, wenn das Ziel nicht erreicht wurde |
-| `maxOverflowRetries` | Wiederherstellungen nach tatsächlicher Überschreitung |
-| `modelPolicies` | Überschreibt die obigen Felder je `provider + model` |
-
-## HTTP API
-
-Die Einstellungsseite verwendet folgende Same-Origin-Endpunkte:
-
-| Methode | Pfad | Beschreibung |
+| Konfigurationspfad | Standard | Wirkung |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | Modellkatalog, Standardmodell, Protokollstatistik, offizielle Kompaktierungsstandardwerte |
-| `GET` | `/freehand-like-settings/model-info?provider=&model=` | Kontextfenster und standardmäßige maximale Ausgabe eines Modells |
-| `POST` | `/freehand-like-settings/clear-logs` | Löscht von diesem Plugin erzeugte Protokolle; Cross-Site-Anfragen erhalten 403 |
+| `prompt.basePrompt` | `null` | Bei `null` wird das offizielle Minimal-Persona-Präfix gelesen; eine nicht leere Zeichenkette überschreibt es |
+| `gate.allowLoadTools` | `true` | Ob MCP-Bedarfslader mit passendem Muster zugelassen werden |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex für MCP-Loader-Werkzeugnamen |
+| `skills.enabled` | `true` | Registriert Skill-Werkzeug, Kataloginjektion und Slash-Expansion |
+| `skills.slashInvocation` | `true` | Ob `/skill-name` expandiert wird |
+| `skills.maxDescriptionChars` | `500` | Maximale Zeichenzahl der Beschreibung im Skill-Katalog (Minimum 3) |
+| `meter.enabled` | `true` | Ob der Token-Meter injiziert wird |
+| `meter.includeContextWindow` | `true` | Ob der Meter `/ Kontextfenster` anzeigt |
+| `meter.includeCacheWrite` | `false` | Ob der Meter `cache write` anzeigt |
+| `output-log.enabled` | `true` | Ob vollständige Ausgabeprotokolle geschrieben werden |
+| `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Protokollwurzel; relative Pfade werden relativ zum Paketwurzelverzeichnis aufgelöst |
 
-## Dateistruktur
+## Kompatibilität und Einschränkungen
 
-| Datei | Aufgabe |
+- Erfordert DSH `>=0.3.0-rc.2 <1.0.0-0`.
+- Keiner der Modi bietet Werkzeuge zum Lesen/Schreiben/Bearbeiten von Textdateien; Datei-E/A muss über die Shell erfolgen.
+- Der native Modus stellt `skill`, `load_workspace_dependencies` und `cordis_inspect` nicht bereit; die letzten beiden werden nur im PTC-Modus gemountet.
+- `load_workspace_dependencies` wird nur im Desktop-Profil gemountet, wenn die DSH-Primärlaufzeit-Umgebungsvariable `DSH_PRIMARY_RUNTIME` existiert.
+- MCP lässt nur Loader passend zu `loaderPattern` zu; andere MCP-Werkzeuge werden vom Gate blockiert.
+- Automatische Komprimierung ist standardmäßig aus; bei Bedarf auf der Einstellungsseite aktivieren.
+- Ausgabeprotokolle belegen weiter Speicherplatz; manuell auf der Einstellungsseite bereinigen; aktive Protokolle können nicht gelöscht werden.
+- Ist `prompt.basePrompt` gleich `null`, hängt das Plugin vom offiziellen Minimal-Preset ab; fehlen dem Host `@deepseek-ai/dsh-web-app` oder `@deepseek-ai/dsh-sdk-preset` und ist `basePrompt` nicht explizit gesetzt, schlägt das Laden des Plugins fehl.
+- Der PTC-Modus hängt von der Eintragsstruktur des offiziellen `PtcToolRegistry` ab; ändert sich die Upstream-Struktur, schlägt das Plugin bei der Aktivierung fehl, statt still zu degradieren.
+
+## Technische Implementierung
+
+### Plugin-Zeilen und Preset-Registrierung
+
+- `cordis.patch.yml` fügt zwei Zeilen ein: `preset-freehand-like` (Einstellungsdienst, HTTP-Routen, native/PTC-Preset-Registrierung) und `freehand-like-settings` (trägt nur die UI-Zeilenrichtlinie der Web-Einstellungsseite).
+- `FreehandLikePreset` in `lib/preset.js` führt bei der Initialisierung aus:
+  1. Shell-Registrierungsbeobachter installieren;
+  2. Einstellungsdienst mounten;
+  3. natives Preset registrieren;
+  4. über `derivePtcPlugins` die native Root-Registry in der Basis-Plugin-Tabelle durch `ptc-registry` ersetzen und PTC-spezifische Plugins (`workspace-dependencies`, `tool-cordis`) anhängen;
+  5. PTC-Preset registrieren;
+  6. beim Entladen beide Presets freigeben.
+- Auch wenn die Einstellungszeile deaktiviert ist, liest die Preset-Zeile weiterhin Einstellungen aus der Loader-Entry-Konfiguration; Einstellungen bleiben daher wirksam.
+
+### Prompt-Steuerung
+
+- `lib/prompt.js` lokalisiert und parst das offizielle Minimal-Preset-YAML über `createRequire` / `import.meta.resolve` und extrahiert `persona.config.prefix`.
+- Ruft `systemPrompt.suppressRuntimeContext()` auf, um den runtime-context-Systemabschnitt des Hosts zu deaktivieren.
+- Filtert bei `system-prompt/assemble` mit Prepending-Priorität Abschnitte und behält nur `deployment:persona-prefix`, `tools:sdk` und Abschnitte passend zu `^mcp:.+:tools$`; hält genau ein Persona-Präfix und erzwingt den aufgelösten Text.
+
+### Werkzeug-Gate
+
+- `lib/shell-registry.js` umschließt `tools.register`, zeichnet tatsächliche Werkzeugnamen von Einträgen auf, die von `shell` / `terminals`-Diensten abhängen, und gruppiert sie nach Cordis-Scope; Top-Level-Namen und Scope-Kette werden vereinigt.
+- `lib/gate.js` leitet Basisinstrumente aus dem Preset-Loader-Baum ab: Werkzeuge aus `tool-fs`-Konfiguration, die drei Jobs-Werkzeuge, `skill` aus skills, `load_workspace_dependencies` aus `workspace-dependencies` und `cordis_inspect` aus `tool-cordis`.
+- Bei jedem `agent/created` und `tools/change` wird für Agenten im aktuellen Preset-Scope die Whitelist berechnet und `agent.ctx.tools.restrict({ allow })` aufgerufen; bei Erstellung strikter Fehler-Rollback, bei Werkzeugänderungen nicht-strikte Wiederholung (3 Versuche).
+- Der native Modus schließt `skill`, `load_workspace_dependencies` und `cordis_inspect` über `NATIVE_BLOCKED_TOOLS` aus.
+
+### Kompakte Werkzeugdefinitionen und Werkzeugvertrag
+
+- `lib/ptc-sdk.js`: übernimmt die feste Einleitung des offiziellen `renderToolsSdk`, schneidet am TypeScript-Deklarationszaun ab; rendert kompakte JSON-Schema-→-TypeScript-Typsignaturen selbst; erzeugt zugleich Werkzeug-/Parameter-Annotationstexte.
+- `lib/ptc-registry.js`: erbt vom offiziellen `PtcToolRegistry`, ersetzt den modellsichtbaren `run_code`-Eintrag durch eine leere Beschreibung und keine Parameterbeschreibungen; `renderSdk` liefert kompakte Signaturen und speichert Annotationen desselben Bindings-Snapshots in einem Per-Agent-Snapshot.
+- `lib/native-registry.js`: erbt vom offiziellen `NativeToolRegistry`, setzt `description: ''` für modellsichtbare Definitionen und entfernt schemaweite `description` rekursiv; Ausführungs-Callbacks bleiben unverändert aus der Originaldefinition, und beim Erstellen eines Vertrags-Snapshots wird die Originaldefinition über die `origin`-Kette oder Namensgleichheit + Parameterstrukturprüfung aufgelöst und Beschreibungen werden wieder ergänzt.
+- `lib/tool-contract.js`: liest im `agent/pre-step` den Snapshot desselben Schritts; unterscheidet sich der Digest vom aktuell sichtbaren Vertrag, wird eine `<tool-contract>`-Benutzernachricht angehängt; unterstützt Ersetzungs- und Ungültigkeitshinweise und veröffentlicht nach Komprimierung/Ersetzung über `session.surface.replaceGeneration` neu.
+
+### Skills
+
+- `lib/skills.js` nutzt den Host-`skills`-Dienst und lädt das offizielle `dsh-tool-skill` nicht, um doppelte Skill-Kataloge und doppelte `/name`-Logik zu vermeiden.
+- `lib/skill-tool.js` registriert das `skill`-Werkzeug: validiert Skill-Namen, prüft Modellaufrufbarkeit und Verfügbarkeit, liefert `name`, `provider`, `resourceBase` und `content`.
+- Kataloginjektion und Slash-Expansion erfolgen beide im `agent/pre-step`; der Katalog-Digest basiert auf SHA-256 und unveränderte Kataloge werden nicht erneut injiziert; Skill-Aufrufnachrichten werden vom Meter-Plugin dedupliziert und ans Ende verschoben.
+
+### Token-Meter
+
+- `lib/meter.js` hängt über den Preset-Scope Listener nur an Agenten dieses Presets.
+- Metriken lesen bevorzugt `contextPressure` / `tokenUsage` aus `sessionProjections` und fallen bei Fehlern auf `tokenMeter.measure()` zurück.
+- Meter-Nachrichten tragen `source.kind = 'freehand-like-meter'`; wenn der Host nach dem Step runtime-context schreibt, hängt ein Microtask ein spätes Meter für die nächste Anfrage an.
+- Im selben Batch werden doppelte Skill-Kataloge, doppelte Skill-Aufrufe und identischer `agent-instructions`-Text bereinigt.
+
+### Ausgabeprotokolle
+
+- `lib/output-log.js` abonniert den Jobs-Ereignisstrom für den aktuellen Preset-Scope.
+- Ordnet toolCallId über `session/event` mit `tool/call`, `tool/ptc-dispatch-start` und `job/registered` der jobId zu.
+- Liest Ausgabe über `jobs.readAt(jobId, cursor, owner)` inkrementell und schreibt sie ins Protokoll; bei `lossy` wird eine Markierung geschrieben und Spill-Sidecar-Dateien kopiert.
+- Fügt im `tools/post-execute` anhand von Job-Status, Sidecars und reinem `run_code`-Fall den Protokollhinweis vor dem ersten Textblock des Werkzeugergebnisses ein.
+- `lib/log-cleanup.js` erkennt nur Whitelist-Dateinamen `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$`, durchläuft nur `<root>/<session>/jobs`, überspringt aktive Dateien und löscht danach, wobei leere Verzeichnisse zurückgewonnen werden.
+
+### Komprimierung, Einstellungen und Internationalisierung
+
+- `lib/compaction.js` erbt vom offiziellen `BasicCompactionEngine`; der Auto-Komprimierungsschalter wird über `freehandLikeSettings.getEngineConfig().auto` gesteuert; `compactNow` ist nicht vom Auto-Schalter eingeschränkt.
+- `lib/official-compaction.js` instanziiert `BasicCompactionEngine` mit einem minimalen Stub-Kontext, damit das offizielle Schema Standardwerte selbst auflöst und keine lokal duplizierte, veraltungsanfällige Voreinstellung entsteht.
+- `lib/settings.js` führt strikte Feldvalidierung, paarweise Zusammenfassungsmodell-Validierung und Eindeutigkeitsprüfung von Modellüberschreibungen durch und lässt den offiziellen Engine die vollständige `engineConfig` auflösen; `auto` wird bei fehlender Angabe auf `false` gezwungen.
+- `lib/settings-service.js` stellt den `freehandLikeSettings`-Dienst bereit, behält Validierungsfehler, cached Modellkatalog-/Fensterabfragen (5 Minuten bei Erfolg, 15 Sekunden bei Fehler), registriert Protokollverzeichnisse und aktive Protokolle und unterstützt `loader/volatile-update`-Hot-Reload.
+- `lib/settings-route.js` mountet Routen unter `/freehand-like-settings`; POST clear-logs prüft `Sec-Fetch-Site` sowie `Origin`/`Host` auf Same-Origin.
+- `client.js` wird als `window.__ModuleLoader__`-Modul geladen und registriert `settings.section`; liest/schreibt Konfiguration über `ctx.configForms`; rendert Budgetbalken, Modellüberschreibungskarten, Validierungshinweise und den Bereinigungsbestätigungsdialog mit React oder nativem DOM-Fallback.
+- `locale/*.json`, `locale/preset/*.json`, `locale/settings/*.json` und integrierte `client.js`-Texte decken 8 Sprachen ab: `zh`, `en`, `ja`, `de`, `fr`, `es`, `pt`, `ru`.
+
+### Dateistruktur
+
+| Pfad | Zweck |
 | --- | --- |
-| `cordis.patch.yml` | Fügt Einstellungsseiten-Zeilen, Basis-Preset-Konfiguration und Plugin-Reihenfolge ein |
-| `lib/index.js` | Host-Zeile für die Einstellungsseiten-UI und automatische Formularrichtlinie |
-| `lib/preset.js` | Registriert `freehand-like` / `freehand-like-ptc` und stellt Einstellungsdienst sowie HTTP-API bereit |
-| `lib/settings-service.js` | Lesen/Validieren der Einstellungen, Hot-Updates, Modellabfragen und Routenmontage |
-| `lib/prompt.js` | Persona-Prefix, Filterung des Systemprompts und Erhalt des PTC-Prompt-Abschnitts |
-| `lib/ptc-sdk.js` | Trennt tatsächliche Bindings in `tools:sdk`-Aufrufgerüst und `<tool-contract>`-Beschreibungstext |
-| `lib/ptc-registry.js` | Kompakte PTC-Root-Registry; cached den Bindings-Snapshot desselben Schritts und registriert die Tool-Contract-Injektion |
-| `lib/native-registry.js` | Native Compact-Root-Registry; entfernt Beschreibungen, behält `default` / `examples`; beim Erfassen von Snapshots wird die Originaldefinition über die `origin`-Kette oder eine Gleichnamigkeits- + Strukturprüfung gefunden und Beschreibungen nachgefüllt (bei Fehlschlag einmalige Warnung), für `<tool-contract>` |
-| `lib/tool-contract.js` | `<tool-contract>`-Kontextinjektion, Ersetzungshinweise je Abschnitt (`tools:sdk` / `tools:native`) und Wiederaufbau nach Kompaktierung |
-| `lib/gate.js` | Native/PTC-Werkzeug-Allowlist und `tools.restrict`-Gate |
-| `lib/shell-registry.js` | Erfasst tatsächlich registrierte Shell-Werkzeugnamen je Scope; von Gate und Output-Log gemeinsam genutzt |
-| `lib/compaction.js` | Erweitert die offizielle Kompaktierungsengine und bindet Live-Einstellungen ein |
-| `lib/official-compaction.js` | Löst die Standard-Kompaktierungskonfiguration mit der offiziellen Engine auf |
-| `lib/preset-agents.js` | Prüft, ob ein Agent zum aktuellen Preset-Scope gehört |
-| `lib/meter.js` | Token-Meter-Injektion und Bereinigung doppelter Kontexte |
-| `lib/skills.js` | Skill-Kataloginjektion (Hinweis nennt den modusabhängigen Aufruf), `/skill-name`-Erweiterung und `skill`-Werkzeug-Verdrahtung |
-| `lib/skill-tool.js` | Im Plugin registriertes `skill({ name })`-Werkzeug nach der offiziellen `dsh-tool-skill`-Definition und -Semantik; nutzt den Skill-Katalog und `ctx.skills` dieses Plugins |
-| `lib/output-log.js` | Vollständige Ausgabeprotokolle für Shell- und PTC-Unteraufrufe |
-| `lib/log-cleanup.js` | Protokoll-Scan, Bereinigung und Schutz aktiver Dateien |
-| `lib/settings-schema.js` | Schemastery-Schema für das Einstellungsformular |
-| `lib/settings.js` | Lesen, Validieren und Auflösen der Einstellungen |
-| `lib/settings-route.js` | HTTP-Routen der Einstellungsseite |
-| `locale/`, `locale/preset/` | Mehrsprachige Komponentenbeschreibungen für Root- und Preset-Zeilen |
-| `client.js` | Web-UI der Einstellungsseite, Budgetvisualisierung und Bestätigungsdialog der Bereinigung |
-
-## Sicherheitsgrenzen
-
-- Das Werkzeug-Gate erlaubt nur Basiswerkzeuge des Preset-Baums (einschließlich `skill`, wenn die Skills-Komponente dieses Plugins aktiv ist), tatsächlich im aktuellen Preset-Scope registrierte Shell-Werkzeuge und MCP-Lader, die `loaderPattern` entsprechen. Werkzeugnamen werden nicht nach Paketnamen zugeordnet. Unter PTC beschränkt es die `tools.*`-Bindings; `run_code` ist der Einstieg selbst.
-- Andere Werkzeuge, die Host-Plugins direkt am Scope des Agenten montieren (z. B. `cua_run_code` bei aktivem `dsh-cua`), liegen außerhalb dieses Gates.
-- Die Protokollbereinigung verarbeitet nur Dateien mit dem Namen `<session>/jobs/*.log` in den vom Plugin registrierten Ausgabeverzeichnissen; Sessions, Einstellungen, Skills oder andere Verzeichnisse werden nicht gelöscht.
-- Aktive Protokolle werden über `registerActiveLog` registriert und bei der Bereinigung übersprungen.
-- `/freehand-like-settings/clear-logs` lehnt Cross-Site-Anfragen ab.
-
-## Entwicklungsprüfung
-
-```bash
-find . -path ./node_modules -prune -o -path ./logs -prune -o \
-  \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
-```
+| `cordis.patch.yml` | Plugin-Zeilen, Preset-Plugin-Tabellen, PTC-spezifische Plugins, Basiskonfiguration |
+| `lib/preset.js` | Native/PTC-Preset-Registrierung und Einstellungslesen |
+| `lib/prompt.js` | Auflösung des offiziellen Minimal-Persona und System-Prompt-Filter |
+| `lib/gate.js` | Werkzeug-Whitelist und `tools.restrict`-Aktualisierung |
+| `lib/shell-registry.js` | Beobachtet tatsächlich registrierte shell/terminals-Werkzeugnamen |
+| `lib/native-registry.js` | Native kompakte Werkzeug-Registry |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC-kompakte Registry, SDK-Signaturen und Vertragsrendering |
+| `lib/tool-contract.js` | `<tool-contract>`-Kontextinjektion und Ersetzungshinweise |
+| `lib/skills.js` / `lib/skill-tool.js` | Skill-Katalog, Slash-Aufruf und `skill`-Werkzeug |
+| `lib/meter.js` | Token-Meter-Injektion und späte runtime-context-Behandlung |
+| `lib/output-log.js` | Vollständige Werkzeug-Ausgabeprotokolle und Ergebnis-Hinweise |
+| `lib/log-cleanup.js` | Protokoll-Scan, Überspringen aktiver Dateien und Bereinigung |
+| `lib/compaction.js` | Auto-Komprimierungsschalter und Anpassung an die offizielle Engine |
+| `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Einstellungsvalidierung, Dienst und HTTP-Routen |
+| `client.js` | Web-Einstellungsseite |
+| `locale/` | Metadaten und Einstellungsseitentexte für 8 Sprachen |
 
 ## License
 
 MIT
+
 

@@ -2,157 +2,248 @@
 
 [简体中文](../README.md) | [English](README.en.md) | **日本語** | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Русский](README.ru.md)
 
-DSH 向けの「Freehand 風」Agent preset スイートで、2 つのモードを提供します：
+DeepSeek Harness（DSH）向けの最小構成 Agent プリセットプラグインです。有効にすると、新規セッションのプリセット一覧に次の 2 つが追加されます：
 
-| モード | id | 呼び出し方式 |
+- **Freehand 風モード**（`freehand-like`）：プラットフォームの shell、バックグラウンドジョブ、`read_image` を直接利用します。
+- **Freehand 風 PTC モード**（`freehand-like-ptc`）：`run_code` だけを公開し、プログラム内で同じ機能を呼び出します。
+
+両プリセットには、制御されたシステムプロンプト、スキルカタログ、トークン水位、完全なツール出力ログ、圧縮設定ページ、ログのクリーンアップが含まれます。
+
+対応 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
+
+## インストールと有効化
+
+DSH のプラグインページからこのディレクトリ/リポジトリをインストールするか、CLI でプロファイルに追加します：
+
+```bash
+dsh plugin --profile <profile> add <プラグインディレクトリまたはリポジトリ>
+```
+
+`<profile>` は `desktop` や `web` などです。インストールして有効化した後、DSH を再起動または更新し、新規セッションの Agent プリセットで **Freehand 風モード** または **Freehand 風 PTC モード** を選択します。他のプリセットは変更されません。
+
+## 実際の動作
+
+### プリセットと利用可能なツール
+
+| 機能 | Freehand 風モード | Freehand 風 PTC モード |
 | --- | --- | --- |
-| Freehand 風モード | `freehand-like` | ネイティブな直接ツール呼び出し |
-| Freehand 風 PTC モード | `freehand-like-ptc` | モデルは `run_code` だけを直接呼び、プログラム内で `tools.*` を通じてツールを呼び出す |
+| 直接ツール | プラットフォーム shell（Windows は `pwsh`、それ以外は `bash`）、`read_image`、`job_output`、`job_list`、`job_kill`、パターンに一致する MCP ローダー | `run_code` のみ |
+| Shell | 直接呼び出し | プログラム内で `tools.pwsh` または `tools.bash` を呼び出し |
+| 画像読み取り | `read_image` | `tools.read_image` |
+| バックグラウンドジョブ | `job_output` / `job_list` / `job_kill` | `tools.job_output` / `tools.job_list` / `tools.job_kill` |
+| スキル読み込み | `skill` ツールなし。カタログがスキルの場所を示し、テキストファイルは shell で読む | `tools.skill({ name })` |
+| ランタイム依存関係 | 提供なし | `tools.load_workspace_dependencies`（デスクトッププロファイルかつ `DSH_PRIMARY_RUNTIME` が存在する場合のみマウント） |
+| ランタイム API 検査 | 提供なし | `tools.cordis_inspect`（読み取り専用） |
+| MCP | `mcp__<server>__load_tools` に一致するオンデマンドローダーのみ許可 | 同じローダーをプログラム内で呼び出し可能 |
+| ファイル読み書き/編集 | `read` / `write` / `edit` / `apply_patch` なし。テキストファイル操作は shell 経由 | 同上 |
 
-2 つのモードは、同じ Shell、バックグラウンド jobs、`read_image`、オンデマンド MCP ローダー、skills、プロンプト、token 水位、完全な出力ログ、圧縮設定を共有します。
+補足：
 
-## 機能
+- 両モードとも `tool-fs` では `readImage` のみ有効なので、画像は読めますが、テキストファイルの読み書きは shell 経由で行います。
+- トップレベルプロファイルで既に登録されている shell ツールは、実際の登録名で認識され、ホワイトリストに統合されます。ツール名をハードコードしません。
+- PTC モードでは、モデルから見えるのは `run_code` のみです。その他の機能はプログラム内の `tools.*` バインディングとしてのみ現れます。
 
-- **ネイティブモード `freehand-like`**：ネイティブ shell ツール（`bash` / `pwsh` など、実際に登録された名前で識別）、バックグラウンドジョブ、`job_output` / `job_list` / `job_kill`、`read_image`、ファイルシステム skills、agent instructions、時間コンテキスト。ツール定義の description は `<tool-contract>` に剥がされ（ホストに包まれた宣言は `origin` チェーンまたは同名+パラメータ構造の照合で元の定義を找回して description を補完、見つからない場合は一度だけ warn）、`default` / `examples` はネイティブのパラメータ schema に残り、contract では重複して注入されません。
-- **PTC モード `freehand-like-ptc`**：ルートレジストリをプラグイン内蔵のコンパクト PTC registry に置き換え、モデルが直接見る入口は `run_code` だけになります。プログラム内では生成された `tools.*` 宣言を通じて同じツール群を呼び出します。`tools:sdk` システムプロンプトには呼び出しフレーム（シグネチャ/型）だけを残し、ツールとパラメータの注釈は `<tool-contract>` コンテキストメッセージに移します。
-- **制御されたプロンプト**：既定では公式 minimal preset の persona prefix を読み込み、`prompt.basePrompt` で上書きできます。ホストのランタイムコンテキストを無効にし、ペルソナ節、MCP ツール説明節、および本プラグインが生成するコンパクトな `tools:sdk` 呼び出しフレームだけを残します。ツール/パラメータの注釈は同じ bindings スナップショットから `<tool-contract>` の永続コンテキストメッセージとして描画されます。変化時はシステムプロンプトの置換通知の言い回しに従い、圧縮で隠された後は現在のスナップショットから再構築されます。
-- **ツールゲート**：ネイティブと PTC の両ルートで同じ許可リスト（基本ツール、現在の preset スコープで実際に登録された shell ツール、オンデマンド MCP ローダー）を使用します。PTC ではプログラム内の `tools.*` バインディングを制限します。
-- **Skills**：利用可能なスキルカタログを自動注入し、変化したときだけ更新します。カタログのヒントはモードごとの実際の呼び出し方を示します（ネイティブは `skill({ name: "<name>" })`、PTC は `run_code` 内で `await tools.skill({ name: "<name>" })`）。`/skill-name` のスラッシュ展開をサポートし、`skill({ name })` ロードツールも提供します（公式 `dsh-tool-skill` のツール定義と呼び出しセマンティクスに従います。そのスキルカタログと `/name` 処理は読み込まず、カタログは本プラグインが管理します）。
-- **Token 水位**：ユーザーメッセージ、時間コンテキスト、またはランタイムコンテキストの注入後に `[dsh-meter]` 行を追加します。同じバッチには 1 行だけ注入し、スキルカタログ、スキル呼び出し、agent instructions の重複を除去します。
-- **完全な出力ログ**：shell ジョブは `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log` に書き込まれ、spill ファイルをコピーし、結果にパスを含めます。PTC 子呼び出しは `subCallId` で関連付けられます。出力のある独立した `run_code` だけが `run_code-*.log` を追加で書き込みます。
-- **圧縮設定**：設定ページで自動圧縮の有効化、トリガー比率、安全余量、保持方針、要約モデル、モデルごとの上書きを設定できます。両モードで同じ設定を共有します。
-- **設定ページとクリーンアップ**：Web 設定ページでコンテキスト予算を可視化します。クリーンアップ API はプラグインが登録した出力ディレクトリの `<session>/jobs/*.log` だけを対象にし、まだ書き込み中のアクティブファイルはスキップします。
+### システムプロンプト
 
-## 環境要件
+- 既定では、DSH 公式 minimal プリセットのペルソナプレフィックスを読み込みます（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` または `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
+- プラグイン設定 `prompt.basePrompt` で固定テキストに上書きできます。
+- ホスト既定の runtime-context システムセクション注入を無効にします。
+- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`tools:sdk`（PTC のツール署名）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄されます。
 
-- DSH `>=0.3.0-rc.2 <1.0.0-0`
-- Node 22（開発/パッケージング）
-- プラグインはホストパッケージをインストールしません。`@deepseek-ai/*` は DSH が提供し、オプション peer `@deepseek-ai/dsh` のみ宣言します。
+### ツール契約 `<tool-contract>`
 
-## インストール
+- ネイティブモード：モデルに見えるツール定義から、トップレベルの `description` とパラメータ内の `description` 注釈を剥がします。型、`required`、`enum`、`const`、`default`、`examples` は保持します。ツールとパラメータの説明は `<tool-contract>` ユーザーメッセージで提供します。
+- PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します。`run_code` 自体の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例は `<tool-contract>` メッセージに置きます。
+- ツール集合が変わると、契約メッセージは置換通知付きで再発行されます。ツールが削除されると失効通知を発行します。圧縮で古い契約メッセージが隠された場合、次のステップで現在のツールスナップショットから再構築されます。
+- 契約内容は SHA-256 ダイジェストで重複排除され、内容が変わらなければ再注入されません。
 
-npm またはプライベート registry に公開した後：
+### トークン水位
 
-```bash
-dsh plugin --profile web add dsh-preset-freehand-like
+ユーザーメッセージ、時間コンテキスト、またはランタイムコンテキストをきっかけに、各ターンで `<system-reminder>` を 1 回注入します。例：
+
+```text
+<system-reminder>
+[dsh-meter] turn 1 step 1 | context ~12,345 / 128,000 tokens | in 900 (cached 500) out 120
+</system-reminder>
 ```
 
-ソースからローカルでパッケージング：
+- turn/step、推定コンテキストトークン、コンテキストウィンドウ（無効化可能）、入力トークン（キャッシュ読み取りを含む。キャッシュ書き込みは任意で有効化）、出力トークンを表示します。
+- 同一バッチでは水位を 1 件だけ注入します。重複するスキル呼び出しと同一の `AGENTS.md` 指示は除去されます。
+- スキル呼び出し展開メッセージは水位の後ろへ移動します。
+- コストと経過時間のフィールドは含みません。
+- コンテキスト圧力は `sessionProjections` から取得し、取得できない場合は `tokenMeter.measure()` にフォールバックします。
 
-```bash
-pnpm pack
-# 生成された tgz を dsh plugin --profile web add <file> でインストール
-```
+### スキルカタログと `/skill-name`
 
-## 設定
+- 管理対象の各 agent は pre-step で利用可能なスキルを取得します。スキル一覧が変わったときだけ `<system-reminder>` カタログを注入または更新し、エントリは `- 名前: 説明 (場所)` 形式で、説明は既定で 500 文字に切り詰めます。
+- ネイティブモードではファイルシステムディレクトリ内のスキルのみを残します（`.asar` アーカイブ内のスキルは除外）。PTC モードではモデル呼び出し可能なすべてのスキルを残します。
+- ユーザーメッセージ内の `/skill-name`（小文字英字、数字、ハイフン）は、対応するスキルの完全な説明に展開されます。ユーザー呼び出し可能なスキルである必要があり、同じ名前・同じ形式は 1 回だけ展開されます。
+- PTC モードでは `tools.skill({ name })` でスキル全文をオンデマンド読み込みできます。ネイティブモードでは `skill` ツールを公開せず、カタログに `SKILL.md` のパスを表示します。
 
-`cordis.patch.yml` は 2 つのコンポーネント行を挿入します：
+### 完全な出力ログ
 
-- `freehand-like-settings`：Web 設定ページ UI のみを提供
-- `preset-freehand-like`：設定サービスと HTTP API を提供し、2 つの Agent preset を登録
+既定ディレクトリ：`$DSH_HOME/freehand-like/logs`（`DSH_HOME` 未設定時は `~/.dsh/freehand-like/logs`）。
 
-`preset-freehand-like` の `config.plugins` はネイティブモードのプラグイン一覧です。`lib/preset.js` は `freehand-like` を登録し、続けて同じ一覧を再利用して `tool-registry-native` だけをプラグイン内蔵の PTC registry（`lib/ptc-registry.js`）に置き換え、`freehand-like-ptc` を登録します。`freehand-like-settings` を無効にしても設定ページが隠れるだけで、両モードの設定読み込みには影響しません。
+- バックグラウンドジョブのログ：`<出力ディレクトリ>/<sessionId>/jobs/<jobId>.log`
+  - ヘッダーに `job_id`、`session_id`、`kind`、`started_at`、`tool_call_id`、コマンドを記録。
+  - 本文はカーソルに従って完全な出力を継続的に書き込み。
+  - フッターに `status`、`finished_at`、`exit_code`、`detail`、`cause`、spill サイドカーファイルのパスを記録。
+- インメモリリングバッファがデータを失った場合、ホストの spill ファイルを同ディレクトリのサイドカーへ自動コピー：
+  - `<jobId>.stdout.log`
+  - `<jobId>.stderr.log`
+  - 複数ストリームの場合は `<jobId>.stream-N.log`
+- サブツール呼び出しがなく実際の出力がある純粋な `run_code` 出力は、`<出力ディレクトリ>/<sessionId>/jobs/run_code-<callId>.log` に書き込みます。description、コード、出力を含みます。
+- ツール結果の最初のテキストブロック前にログ通知を挿入します：
+  - 実行中：`[freehand-like live output: <path>]`
+  - 完全：`[freehand-like full output: <path>]`
+  - メインログが一部欠落しているがサイドカーあり：`[freehand-like full output: <sidecar>]` と `[freehand-like main log (partial): <main>]`
+  - 欠落かつ spill ファイルなし：`[freehand-like output log (incomplete; no spill file): <path>]`
+- ログファイルは `0600` 権限で作成します。書き込み中のアクティブファイルはクリーンアップ時にスキップします。
 
-`freehand-like` プリセットはプラットフォームに応じて `tool-bash` / `tool-pwsh` を宣言します。Windows では `tool-pwsh` が既定で有効になり、その他のプラットフォームでは `tool-bash` が既定で有効になります。DSH はこれをトップレベルで有効な shell ツールと統合します。`shell-registry` は実際に登録されたツール名を記録し、gate と output-log はその実際の名前を使います。
+### 圧縮と設定ページ
 
-```yaml
-# プロンプト
-freehand-like-prompt:
-  basePrompt: null          # null は公式 minimal preset の persona prefix を読むことを意味する
+設定ページは設定エリアに **Freehand 風モード** として登録され、順序は 60 です。設定ページ UI 行を無効にしてもページが隠れるだけで、保存済み設定とプリセット本体には影響しません。
 
-# ツールゲート
-freehand-like-gate:
-  allowLoadTools: true
-  loaderPattern: '^mcp__[A-Za-z0-9_-]+__load_tools$'
+- **自動圧縮**：既定ではオフ。オフ時は自動圧力圧縮、モデル切替時圧縮、オーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。
+- **トリガーと保持**：トリガー比率（%）、安全余量（トークン）、原文保持比率（%）または固定保持（トークン）、要約出力上限（トークン）。
+- **要約と再試行**：要約モデル（provider/model をペアで選択）、圧縮不足時の再試行回数、実際のオーバーフロー復旧回数。
+- **モデル別カスタム**：モデルごとに圧縮スキームカードを 1 枚。追加・編集・削除可能。未入力のフィールドはグローバル値を継承します。
+- **コンテキスト予算プレビュー**：現在のセッションモデル（取得できない場合はカタログの既定モデル）に基づき、ウィンドウ上限、モデル最大出力、安全余量、トリガー比率ライン、実際のトリガーポイント、原文保持、要約上限を描画します。
+  - メッセージ予算 = コンテキストウィンドウ − モデル最大出力
+  - 圧力予算 = メッセージ予算 − 安全余量
+  - 実際のトリガーポイント = `min(floor(ウィンドウ × トリガー比率), 圧力予算)`
+  - 原文保持は固定トークン、または `floor(メッセージ予算 × 保持比率)`
+  - 原文保持が実際のトリガーポイント未満でない場合に警告を表示。
+- **保存動作**：明示的に入力したフィールドだけを設定に書き込み、空フィールドは `unset` で上書きを解除し既定値を継承します。保存前に入力とモデル上書きの一意性を検証します。設定リビジョンが競合すると保存を拒否し、再試行を促します。
+- **デフォルトに戻す / 変更を破棄 / 設定を保存**：それぞれ全上書きのクリア、最後に保存したスナップショットへ戻す、フォーム変更の送信を行います。
+- **キャッシュをクリア**：このプラグインのログファイル数、合計サイズ、アクティブファイル数、ログディレクトリを表示します。統計を更新し、確認後、このプラグインが生成したログファイルだけを削除します。アクティブログをスキップし、空の `jobs/` とセッションディレクトリの削除を試みます。セッション、設定、skills、他プラグインのキャッシュには触れません。
 
-# 水位
-freehand-like-meter:
-  enabled: true
-  includeContextWindow: true
-  includeCacheWrite: false
+設定ページのバックエンド API：
 
-# スキルカタログとスラッシュ呼び出し
-freehand-like-skills:
-  enabled: true
-  maxDescriptionChars: 500
-  slashInvocation: true
-
-# 完全な出力ログ
-freehand-like-output-log:
-  enabled: true
-  # outputDir を省略すると $DSH_HOME/freehand-like/logs を使用
-  # 相対パスはパッケージルートを基準に解決
-```
-
-圧縮パラメータは設定ページで構成され、最終的には公式 `BasicCompactionEngine` によって検証され、既定値が補完されます：
-
-| フィールド | 説明 |
-| --- | --- |
-| `auto` | 自動圧縮を有効にするか。手動 `/compact` には影響しない |
-| `thresholdRatio` | コンテキストウィンドウのトリガー比率、`(0, 1]` |
-| `headroomTokens` | 安全余量、非負整数 |
-| `retainRatio` / `retainTokens` | 原文保持方針、どちらか一方を選択 |
-| `maxTokens` | 要約出力の上限、正の整数 |
-| `summarizationProvider` / `summarizationModel` | 要約モデル、ペアで指定 |
-| `compactionRetries` | 目標に届かなかった後の再試行回数 |
-| `maxOverflowRetries` | 実際に上限を超えた後の回復回数 |
-| `modelPolicies` | `provider + model` ごとに上記フィールドを上書き |
-
-## HTTP API
-
-設定ページは次の同一オリジンエンドポイントを使用します：
-
-| メソッド | パス | 説明 |
+| メソッド | パス | 用途 |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | モデルカタログ、既定モデル、ログ統計、公式の既定圧縮値 |
-| `GET` | `/freehand-like-settings/model-info?provider=&model=` | 単一モデルのコンテキストウィンドウと既定の最大出力 |
-| `POST` | `/freehand-like-settings/clear-logs` | 本プラグインが生成したログを削除。クロスサイトリクエストは 403 を返す |
+| `GET` | `/freehand-like-settings/state` | モデルカタログ、既定モデル、ログ統計、公式圧縮既定値、エラー情報を返す |
+| `GET` | `/freehand-like-settings/model-info?provider=&model=` | モデルのコンテキストウィンドウと既定最大出力を照会 |
+| `POST` | `/freehand-like-settings/clear-logs` | 同一オリジンでログをクリアし、最新統計を返す |
 
-## ファイル構成
+## 設定項目
 
-| ファイル | 役割 |
+以下の設定は `cordis.patch.yml` の該当プラグイン行にあります。圧縮パラメータは設定ページで管理します。
+
+| 設定パス | 既定値 | 効果 |
+| --- | --- | --- |
+| `prompt.basePrompt` | `null` | `null` のとき公式 minimal ペルソナプレフィックスを読む。空でない文字列のときそのテキストを使用 |
+| `gate.allowLoadTools` | `true` | パターンに一致する MCP オンデマンドローダーを許可するか |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP ローダーツール名に一致する正規表現 |
+| `skills.enabled` | `true` | スキルツールの登録、カタログ注入、スラッシュ展開を有効化 |
+| `skills.slashInvocation` | `true` | `/skill-name` を展開するか |
+| `skills.maxDescriptionChars` | `500` | スキルカタログ内の説明の最大文字数（最小 3） |
+| `meter.enabled` | `true` | トークン水位を注入するか |
+| `meter.includeContextWindow` | `true` | 水位に `/ コンテキストウィンドウ` を表示するか |
+| `meter.includeCacheWrite` | `false` | 水位に `cache write` を表示するか |
+| `output-log.enabled` | `true` | 完全な出力ログを書き込むか |
+| `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | ログルート。相対パスはパッケージルート基準で解決 |
+
+## 互換性と制限
+
+- 対応 DSH `>=0.3.0-rc.2 <1.0.0-0`。
+- 両モードともテキストファイルの読み書き/編集ツールを提供しません。ファイルの読み書きは shell 経由で行う必要があります。
+- ネイティブモードは `skill`、`load_workspace_dependencies`、`cordis_inspect` を公開しません。後者 2 つは PTC モードでのみマウントされます。
+- `load_workspace_dependencies` はデスクトッププロファイルかつ DSH 主ランタイム環境変数 `DSH_PRIMARY_RUNTIME` が存在する場合のみマウントされます。
+- MCP は `loaderPattern` に一致するローダーのみ許可します。その他の MCP ツールはゲートでブロックされます。
+- 自動圧縮は既定でオフです。必要時は設定ページで有効にしてください。
+- 出力ログはディスクを消費し続けます。設定ページで手動クリーンアップしてください。アクティブログは削除できません。
+- `prompt.basePrompt` が `null` の場合、公式 minimal プリセットに依存します。ホストに `@deepseek-ai/dsh-web-app` または `@deepseek-ai/dsh-sdk-preset` がなく、`basePrompt` も明示設定されていない場合、プラグインの読み込みは失敗します。
+- PTC モードは公式 `PtcToolRegistry` のエントリ構造に依存します。上流の構造が変わった場合、プラグインは黙って縮退せず、有効化段階でエラーを出します。
+
+## 技術実装
+
+### プラグイン行とプリセット登録
+
+- `cordis.patch.yml` は `preset-freehand-like`（設定サービス、HTTP ルート、ネイティブ/PTC プリセット登録）と `freehand-like-settings`（Web 設定ページ UI 行ポリシーのみ）の 2 行を挿入します。
+- `lib/preset.js` の `FreehandLikePreset` は初期化時に：
+  1. shell 登録オブザーバーをインストール；
+  2. 設定サービスをマウント；
+  3. ネイティブプリセットを登録；
+  4. `derivePtcPlugins` でベースプラグインテーブルのネイティブルートレジストリを `ptc-registry` に置換し、PTC 専用プラグイン（`workspace-dependencies`、`tool-cordis`）を追加；
+  5. PTC プリセットを登録；
+  6. アンロード時に両プリセットを解放。
+- 設定行が無効でも、プリセット行は Loader entry の設定から設定を読み続けるため、設定は有効のままです。
+
+### プロンプト制御
+
+- `lib/prompt.js` は `createRequire` / `import.meta.resolve` で公式 minimal プリセット YAML を特定・解析し、`persona.config.prefix` を抽出します。
+- `systemPrompt.suppressRuntimeContext()` を呼び出し、ホストの runtime-context システムセクションを無効にします。
+- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`tools:sdk`、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
+
+### ツールゲート
+
+- `lib/shell-registry.js` は `tools.register` をラップし、`shell` / `terminals` サービスに依存するエントリが実際に登録したツール名を記録し、Cordis scope ごとにグループ化します。トップレベル名と scope チェーンを統合します。
+- `lib/gate.js` はプリセット Loader ツリーから基本ツールを導出します：`tool-fs` 設定に対応するツール、jobs の 3 ツール、skills の `skill`、`workspace-dependencies` の `load_workspace_dependencies`、`tool-cordis` の `cordis_inspect`。
+- `agent/created` と `tools/change` のたびに、現在のプリセット scope の agent に対してホワイトリストを計算し、`agent.ctx.tools.restrict({ allow })` を呼び出します。作成時は厳格に失敗ロールバック、ツール変更時は非厳格で 3 回再試行します。
+- ネイティブモードは `NATIVE_BLOCKED_TOOLS` で `skill`、`load_workspace_dependencies`、`cordis_inspect` を除外します。
+
+### コンパクトなツール定義とツール契約
+
+- `lib/ptc-sdk.js`：公式 `renderToolsSdk` の固定冒頭を取得し、TypeScript 宣言フェンスで切り取ります。コンパクトな JSON Schema → TypeScript 型署名を自前で描画し、ツール/パラメータ注釈テキストも生成します。
+- `lib/ptc-registry.js`：公式 `PtcToolRegistry` を継承し、モデルに見える `run_code` エントリを空の説明・パラメータ説明なしに置換します。`renderSdk` はコンパクト署名を返し、同じ bindings スナップショットの注釈を エージェントごとのスナップショット に保存します。
+- `lib/native-registry.js`：公式 `NativeToolRegistry` を継承し、モデルに見える定義の `description: ''` と schema `description` の再帰的剥離を行います。実行コールバックは元の定義のまま保持し、契約スナップショット生成時は `origin` チェーンまたは同名＋パラメータ構造検証で元定義を解決し、説明を補完します。
+- `lib/tool-contract.js`：`agent/pre-step` で同じステップのスナップショットを読み、ダイジェストが現在表示中の契約と異なる場合、`<tool-contract>` ユーザーメッセージを追加します。置換通知・失効通知をサポートし、`session.surface.replaceGeneration` と組み合わせて圧縮/置換後に再発行します。
+
+### スキル
+
+- `lib/skills.js` はホストの `skills` サービスを再利用し、公式 `dsh-tool-skill` を読み込みません。これによりスキルカタログと `/name` ロジックの重複を避けます。
+- `lib/skill-tool.js` は `skill` ツールを登録します：スキル名の検証、モデル呼び出し可能・利用可能の確認、`name`、`provider`、`resourceBase`、`content` の返却を行います。
+- カタログ注入とスラッシュ展開は `agent/pre-step` で行われます。カタログのダイジェストは SHA-256 ベースで、変化がなければ再注入しません。スキル呼び出しメッセージは水位プラグインが重複排除し末尾へ移動します。
+
+### トークン水位
+
+- `lib/meter.js` は preset scope を通じて、このプリセットの agent にだけリスナーを付けます。
+- 指標は `sessionProjections` の `contextPressure` / `tokenUsage` を優先し、失敗時は `tokenMeter.measure()` にフォールバックします。
+- 水位メッセージは `source.kind = 'freehand-like-meter'` を持ちます。ホストがステップ後に runtime-context を追記した場合、microtask で遅延水位を追加し、次のリクエストに入れます。
+- 同一バッチ内で重複するスキルカタログ、重複するスキル呼び出し、同一テキストの `agent-instructions` を整理します。
+
+### 出力ログ
+
+- `lib/output-log.js` は現在の preset scope の jobs イベントストリームを購読します。
+- `session/event` の `tool/call`、`tool/ptc-dispatch-start`、`job/registered` を通じて toolCallId と jobId を関連付けます。
+- `jobs.readAt(jobId, cursor, owner)` で出力を差分読み取りしてログに書き込みます。`lossy` 時はマーカーを書き、spill サイドカーファイルをコピーします。
+- `tools/post-execute` 段階で、job の状態、サイドカー、純粋な `run_code` の有無に応じて、ログ通知をツール結果の最初のテキストブロック前に挿入します。
+- `lib/log-cleanup.js` はホワイトリストのファイル名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$` のみを認識し、`<root>/<session>/jobs` だけを走査します。アクティブファイルをスキップしてから削除し、空ディレクトリを回収します。
+
+### 圧縮・設定・国際化
+
+- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承します。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
+- `lib/official-compaction.js` は最小の stub コンテキストで `BasicCompactionEngine` をインスタンス化し、公式 schema に既定値を解決させます。古くなりやすい既定値をローカルに複製しません。
+- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、公式エンジンに完全な `engineConfig` を解決させます。`auto` が未入力の場合は `false` に強制します。
+- `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
+- `lib/settings-route.js` は `/freehand-like-settings` プレフィックス配下にルートをマウントします。POST のログクリアは `Sec-Fetch-Site` と `Origin`/`Host` の同一オリジンを検査します。
+- `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React またはネイティブ DOM フォールバックで予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します。
+- `locale/*.json`、`locale/preset/*.json`、`locale/settings/*.json`、および `client.js` 内蔵文言は 8 言語をカバーします：`zh`、`en`、`ja`、`de`、`fr`、`es`、`pt`、`ru`。
+
+### ファイル構成
+
+| パス | 役割 |
 | --- | --- |
-| `cordis.patch.yml` | 設定ページ行、基本 preset 設定、プラグイン順序を注入 |
-| `lib/index.js` | 設定ページ UI のホスト行、自動フォームポリシー |
-| `lib/preset.js` | `freehand-like` / `freehand-like-ptc` を登録し、設定サービスと HTTP API を提供 |
-| `lib/settings-service.js` | 設定の読み込み/検証、ホット更新、モデル照会、ルート登録 |
-| `lib/prompt.js` | ペルソナ prefix、システムプロンプトのフィルタ、PTC プロンプト節の保持 |
-| `lib/ptc-sdk.js` | 実際の bindings から `tools:sdk` 呼び出しフレームと `<tool-contract>` 注釈テキストを分離 |
-| `lib/ptc-registry.js` | コンパクト PTC root registry。同じステップの bindings スナップショットをキャッシュし、ツール契約注入を登録 |
-| `lib/native-registry.js` | ネイティブ compact root registry。description を剥がし、`default` / `examples` を保持。スナップショット取得時は `origin` チェーンまたは同名+構造照合で元の定義を找回して description を補完し、見つからない場合は一度だけ warn、`<tool-contract>` 用 |
-| `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入、セクションごとの置換通知（`tools:sdk` / `tools:native`）、圧縮後の再構築 |
-| `lib/gate.js` | ネイティブ/PTC のツール許可リストと `tools.restrict` ゲート |
-| `lib/shell-registry.js` | 各 scope で実際に登録された shell ツール名を記録。gate / output-log で共有 |
-| `lib/compaction.js` | 公式圧縮エンジンを継承し、リアルタイム設定を接続 |
-| `lib/official-compaction.js` | 公式エンジンを使って既定の圧縮設定を解決 |
-| `lib/preset-agents.js` | agent が現在の preset scope に属するかを判定 |
-| `lib/meter.js` | token 水位の注入と重複コンテキストの整理 |
-| `lib/skills.js` | スキルカタログ注入（ヒントはモードごとの呼び出し方を示す）、`/skill-name` 展開、`skill` ツールの接続 |
-| `lib/skill-tool.js` | 公式 `dsh-tool-skill` の定義とセマンティクスに従うプラグイン内の `skill({ name })` ツール。本プラグインのスキルカタログと `ctx.skills` を再利用 |
-| `lib/output-log.js` | shell と PTC 子呼び出しの完全な出力ログ |
-| `lib/log-cleanup.js` | ログのスキャン、クリーンアップ、アクティブファイルの保護 |
-| `lib/settings-schema.js` | 設定フォームの Schemastery schema |
-| `lib/settings.js` | 設定の読み込み、検証、解決 |
-| `lib/settings-route.js` | 設定ページの HTTP ルート |
-| `locale/`、`locale/preset/` | ルート行と preset 行の多言語コンポーネント紹介 |
-| `client.js` | Web 設定ページ UI、予算の可視化、クリーンアップ確認ダイアログ |
-
-## セキュリティ境界
-
-- ツールゲートは、preset ツリーの基本ツール（本プラグインの skills コンポーネントが有効な場合は `skill` を含む）、現在の preset スコープで実際に登録された shell ツール、および `loaderPattern` に一致する MCP ローダーだけを許可します。パッケージ名からのツール名マッピングは行いません。PTC では `tools.*` バインディングを制限し、`run_code` は入口そのものです。
-- ホストプラグインが agent 自身のスコープに直接追加した他のツール（例：`dsh-cua` 有効時の `cua_run_code`）は本プラグインのゲート対象外です。
-- ログクリーンアップは本プラグインが登録した出力ディレクトリ配下の `<session>/jobs/*.log` という名前のファイルだけを処理し、セッション、設定、skills、その他のディレクトリを削除しません。
-- アクティブなログは `registerActiveLog` で登録され、クリーンアップ時にスキップされます。
-- `/freehand-like-settings/clear-logs` はクロスサイトリクエストを拒否します。
-
-## 開発チェック
-
-```bash
-find . -path ./node_modules -prune -o -path ./logs -prune -o \
-  \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
-```
+| `cordis.patch.yml` | プラグイン行、プリセットプラグインテーブル、PTC 専用プラグイン、基本設定 |
+| `lib/preset.js` | ネイティブ/PTC プリセット登録と設定読み込み |
+| `lib/prompt.js` | 公式 minimal ペルソナ解決とシステムプロンプトフィルタ |
+| `lib/gate.js` | ツールホワイトリストと `tools.restrict` の更新 |
+| `lib/shell-registry.js` | shell/terminals ツールの実際の登録名を観測 |
+| `lib/native-registry.js` | ネイティブコンパクトツールレジストリ |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC コンパクトレジストリ、SDK 署名、契約描画 |
+| `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入と置換通知 |
+| `lib/skills.js` / `lib/skill-tool.js` | スキルカタログ、スラッシュ呼び出し、`skill` ツール |
+| `lib/meter.js` | トークン水位注入と遅延 runtime-context 処理 |
+| `lib/output-log.js` | 完全なツール出力ログと結果通知 |
+| `lib/log-cleanup.js` | ログ走査、アクティブファイルのスキップ、クリーンアップ |
+| `lib/compaction.js` | 自動圧縮スイッチと公式圧縮エンジンへの適応 |
+| `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 設定検証、サービス、HTTP ルート |
+| `client.js` | Web 設定ページ |
+| `locale/` | 8 言語のメタデータと設定ページ文言 |
 
 ## License
 
 MIT
+
 
