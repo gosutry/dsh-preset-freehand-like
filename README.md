@@ -9,15 +9,15 @@ DSH 的“仿 Freehand”Agent preset 套件，提供两种模式：
 | 仿 Freehand 模式 | `freehand-like` | 原生直接工具调用 |
 | 仿 Freehand PTC 模式 | `freehand-like-ptc` | 模型只直接调用 `run_code`，程序内通过 `tools.*` 调用工具 |
 
-两个模式共用同一套 Shell、后台 jobs、`read_image`、`load_workspace_dependencies`、按需 MCP 加载器、skills（含 `@deepseek-ai/dsh-agent-preset/skills` 自带的 `dsh-doc` 与 `dsh-upgrade-plugin`）、提示词、token 水位、完整输出日志与压缩设置。
+两个模式共用同一套 Shell、后台 jobs、`read_image`、按需 MCP 加载器、skills、提示词、token 水位、完整输出日志与压缩设置。PTC 模式额外挂载 `workspace-dependencies`（`load_workspace_dependencies`）与 `@deepseek-ai/dsh-tool-cordis`（`cordis_inspect`）；原生模式不挂载它们，也不放行 `skill` 工具。
 
 ## 功能
 
 - **原生模式 `freehand-like`**：原生 shell 工具（如 `bash` / `pwsh`，按实际注册名识别）、后台作业、`job_output` / `job_list` / `job_kill`、`read_image`、文件系统 skills、agent instructions、时间上下文；工具定义里的 description 会剥离到 `<tool-contract>`（被 host 包装过的声明沿 `origin` 链或同名+结构校验找回原定义并回填描述，未命中 warn 一次），`default` / `examples` 留在原生参数 schema 中且不在 contract 重复注入。
 - **PTC 模式 `freehand-like-ptc`**：把根注册表换成插件自带的紧凑 PTC registry，模型直接看到的入口只有 `run_code`，程序内通过生成的 `tools.*` 声明调用同一批工具；`tools:sdk` 系统提示词前半截取官方 `renderToolsSdk` 的固定说明，后半截只保留紧凑签名/类型，工具与参数注释改由 `<tool-contract>` 上下文消息承载。
 - **受控提示词**：默认读取官方 minimal preset 的 persona prefix，也可用 `prompt.basePrompt` 覆盖；关闭宿主运行时上下文，只保留人设段、MCP 工具说明段，以及官方固定前半截 + 本插件生成的紧凑 `tools:sdk` 签名。工具/参数注释由同一次 bindings 快照渲染成 `<tool-contract>` 持久上下文消息：变化时沿用系统提示词的报旧语义，压缩遮蔽后按当前快照重建。
-- **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具：`tool-fs` 按配置推导、`tool-jobs`、启用 skills 时的 `skill`、启用 `workspace-dependencies` 时的 `load_workspace_dependencies`，均按包名识别；当前 preset 作用域内实际注册的 shell 工具；MCP 按需加载器）；PTC 下约束的是程序内的 `tools.*` 绑定。
-- **Skills**：通过 `skill-filesystem` 的 `customSkillDirs` 附带官方 `@deepseek-ai/dsh-agent-preset/skills`（`dsh-doc`、`dsh-upgrade-plugin`），自动注入可用技能目录，内容变化时才更新；目录提示按模式给出实际加载指令（原生 `skill({ name: "<name>" })`，PTC 在 `run_code` 里 `await tools.skill({ name: "<name>" })`）；支持 `/skill-name` 斜杠展开，并提供 `skill({ name })` 加载工具（沿用官方 `dsh-tool-skill` 的工具定义与调用语义；不加载其技能目录与 `/name` 处理，目录仍由本插件维护）。
+- **工具门禁**：原生和 PTC 两种根使用同一套白名单（基础工具：`tool-fs` 按配置推导、`tool-jobs`、启用 `workspace-dependencies` 时的 `load_workspace_dependencies`、`tool-cordis` 的 `cordis_inspect`，均按包名识别；当前 preset 作用域内实际注册的 shell 工具；MCP 按需加载器）。原生（非 PTC）模式额外挡掉 `skill`、`load_workspace_dependencies`、`cordis_inspect`；PTC 下约束的是程序内的 `tools.*` 绑定。
+- **Skills**：通过 `skill-filesystem` 的 `customSkillDirs` 附带官方 `@deepseek-ai/dsh-agent-preset/skills`（`dsh-doc`、`dsh-upgrade-plugin`）。原生模式的技能目录只展示明文落在真实文件系统目录里的技能（排除 app.asar 内的内置技能，以及 `official-plugins`、`personalized-pages` 这类由插件动态注册、没有明文目录的技能）；`/skill-name` 斜杠展开不经过该过滤（用户可手动触发展开任意 userInvocable 技能，如 `/dsh-doc`、`/office`）；PTC 模式不限制。自动注入可用技能目录，内容变化时才更新；目录提示按模式给出实际加载指令（原生 `skill({ name: "<name>" })`，PTC 在 `run_code` 里 `await tools.skill({ name: "<name>" })`）；支持 `/skill-name` 斜杠展开，并提供 `skill({ name })` 加载工具（沿用官方 `dsh-tool-skill` 的工具定义与调用语义；不加载其技能目录与 `/name` 处理，目录仍由本插件维护）。
 - **Token 水位**：在用户消息、时间上下文或运行上下文注入后追加 `[dsh-meter]` 行；同一批消息只注入一条，并去重技能目录、技能调用和 agent instructions。
 - **完整输出日志**：shell 作业写入 `$DSH_HOME/freehand-like/logs/<session>/jobs/<job>.log`，补拷 spill 文件，并在结果中提示路径。PTC 子调用按 `subCallId` 关联；独立且有输出的 `run_code` 才额外写 `run_code-*.log`。
 - **压缩设置**：设置页可配置自动压缩开关、触发比例、安全余量、保留策略、摘要模型与按模型覆盖；两个模式共用同一套配置。
@@ -139,7 +139,7 @@ freehand-like-output-log:
 
 ## 安全边界
 
-- 工具门禁只放行预设树基础工具（`tool-fs` 按配置推导、`tool-jobs` 的作业工具、启用本插件 skills 组件时含 `skill`、启用 `workspace-dependencies` 时含 `load_workspace_dependencies`，均按包名识别）、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；shell 工具不按包名猜测。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
+- 工具门禁只放行预设树基础工具（`tool-fs` 按配置推导、`tool-jobs` 的作业工具、启用本插件 skills 组件时含 `skill`、启用 `workspace-dependencies` 时含 `load_workspace_dependencies`、启用 `tool-cordis` 时含 `cordis_inspect`，均按包名识别）、当前 preset 作用域内实际注册的 shell 工具，以及匹配 `loaderPattern` 的 MCP 加载器；shell 工具不按包名猜测。原生模式挡掉 `skill`、`load_workspace_dependencies`、`cordis_inspect`。PTC 下约束的是 `tools.*` 绑定，`run_code` 是入口本身。
 - 宿主插件直接挂到 agent 自身作用域的其它工具（例如启用 `dsh-cua` 时的 `cua_run_code`）不在本插件门禁范围内。
 - 日志清理只处理插件登记输出目录下 `<session>/jobs/*.log` 命名的文件，不删除会话、设置、skills 或其他目录。
 - 活动日志通过 `registerActiveLog` 登记，清理时跳过。

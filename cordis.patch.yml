@@ -16,6 +16,20 @@
           通过 run_code 程序调用 shell、后台作业和 read_image，适合批量执行工具后
           筛选、整理、统计或汇总；提示词、skills、水位和完整输出日志由插件统一管理。
         ptcOrder: 11
+        # PTC 模式专属的插件行：原生模式不挂载这些插件，也就没有对应工具。
+        ptcPlugins:
+          # workspace-dependencies 与 Web 应用顶层同源；只给 PTC，原生不装。
+          - id: workspace-dependencies
+            name: '@deepseek-ai/dsh-tool-workspace-dependencies'
+            disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || !process.env.DSH_PRIMARY_RUNTIME"
+            config:
+              source: !!js process.env.DSH_PRIMARY_RUNTIME
+              root: !!js ctx.get('dshHomePath')('dsh-runtimes', 'dsh-primary-runtime')
+
+          # 只读运行时 API 检视（cordis_inspect），只给 PTC。
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+
         plugins:
           - id: freehand-like-prompt
             name: dsh-preset-freehand-like/prompt
@@ -45,15 +59,6 @@
               readImage: true
               write: false
               edit: false
-
-          # 与 Web 应用顶层同源的 workspace-dependencies：放进预设树后，门禁才能按包名识别
-          # 并放行 load_workspace_dependencies；两种模式共用这份插件表。
-          - id: workspace-dependencies
-            name: '@deepseek-ai/dsh-tool-workspace-dependencies'
-            disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || !process.env.DSH_PRIMARY_RUNTIME"
-            config:
-              source: !!js process.env.DSH_PRIMARY_RUNTIME
-              root: !!js ctx.get('dshHomePath')('dsh-runtimes', 'dsh-primary-runtime')
 
           - id: compaction
             name: cordis:group
