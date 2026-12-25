@@ -46,6 +46,15 @@
               write: false
               edit: false
 
+          # 与 Web 应用顶层同源的 workspace-dependencies：放进预设树后，门禁才能按包名识别
+          # 并放行 load_workspace_dependencies；两种模式共用这份插件表。
+          - id: workspace-dependencies
+            name: '@deepseek-ai/dsh-tool-workspace-dependencies'
+            disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || !process.env.DSH_PRIMARY_RUNTIME"
+            config:
+              source: !!js process.env.DSH_PRIMARY_RUNTIME
+              root: !!js ctx.get('dshHomePath')('dsh-runtimes', 'dsh-primary-runtime')
+
           - id: compaction
             name: cordis:group
             group: true
@@ -65,6 +74,11 @@
 
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
+            # 与官方 preset 一致：附带 @deepseek-ai/dsh-agent-preset/skills 下的内置技能
+            # （dsh-doc、dsh-upgrade-plugin），两种模式共用同一份预设插件表。
+            config:
+              customSkillDirs:
+                - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(ctx.get('profileContext')?.installAnchor ?? process.argv[1]).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')"
 
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
