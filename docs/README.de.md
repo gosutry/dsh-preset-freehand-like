@@ -48,7 +48,7 @@ Hinweise:
 - Standardmäßig wird das Persona-Präfix aus dem offiziellen DSH-Minimal-Preset gelesen (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` oder `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Kann über `prompt.basePrompt` mit festem Text überschrieben werden.
 - Deaktiviert die standardmäßige Injektion des runtime-context-Systemabschnitts des Hosts.
-- Beim Zusammenbau des System-Prompts bleiben nur erhalten: Persona-Präfix (einmal), `tools:sdk` (PTC-Werkzeugsignaturen) und `mcp:<server>:tools` (bedarfsgesteuerte MCP-Hinweise). Zusätzliche System-Prompt-Abschnitte anderer Plugins werden verworfen.
+- Beim Zusammenbau des System-Prompts bleiben nur erhalten: Persona-Präfix (einmal), `tools:sdk` (PTC-Werkzeugsignaturen), `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und `mcp:<server>:tools` (bedarfsgesteuerte MCP-Hinweise). Zusätzliche System-Prompt-Abschnitte anderer Plugins werden verworfen.
 
 ### Werkzeugvertrag `<tool-contract>`
 
@@ -174,7 +174,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 
 - `lib/prompt.js` lokalisiert und parst das offizielle Minimal-Preset-YAML über `createRequire` / `import.meta.resolve` und extrahiert `persona.config.prefix`.
 - Ruft `systemPrompt.suppressRuntimeContext()` auf, um den runtime-context-Systemabschnitt des Hosts zu deaktivieren.
-- Filtert bei `system-prompt/assemble` mit Prepending-Priorität Abschnitte und behält nur `deployment:persona-prefix`, `tools:sdk` und Abschnitte passend zu `^mcp:.+:tools$`; hält genau ein Persona-Präfix und erzwingt den aufgelösten Text.
+- Filtert bei `system-prompt/assemble` mit Prepending-Priorität Abschnitte und behält nur `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und Abschnitte passend zu `^mcp:.+:tools$`; hält genau ein Persona-Präfix und erzwingt den aufgelösten Text.
 
 ### Werkzeug-Gate
 

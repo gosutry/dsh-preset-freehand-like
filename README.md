@@ -48,7 +48,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 默认读取 DSH 官方 minimal 预设中的人设前缀（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` 或 `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - 可用插件配置 `prompt.basePrompt` 覆盖为固定文本。
 - 关闭宿主默认的 runtime-context 系统段注入。
-- 系统提示词组装时只保留：人设前缀（只出现一次）、`tools:sdk`（PTC 工具签名）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃。
+- 系统提示词组装时只保留：人设前缀（只出现一次）、`tools:sdk`（PTC 工具签名）、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃。
 
 ### 工具契约 `<tool-contract>`
 
@@ -174,7 +174,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - `lib/prompt.js` 通过 `createRequire` / `import.meta.resolve` 定位并解析官方 minimal 预设 YAML，提取 `persona.config.prefix`。
 - 调用 `systemPrompt.suppressRuntimeContext()` 关闭宿主 runtime-context 系统段。
-- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`tools:sdk`、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
+- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`tools:sdk`、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
 
 ### 工具门禁
 

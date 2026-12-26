@@ -48,7 +48,7 @@ Notes:
 - By default, reads the persona prefix from the official DSH minimal preset (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` or `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Can be overridden with fixed text via the `prompt.basePrompt` config.
 - Disables the host's default runtime-context system section injection.
-- During system prompt assembly, keeps only: persona prefix (once), `tools:sdk` (PTC tool signatures), and `mcp:<server>:tools` (on-demand MCP guidance). Extra system prompt sections injected by other plugins are dropped.
+- During system prompt assembly, keeps only: persona prefix (once), `tools:sdk` (PTC tool signatures), `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and `mcp:<server>:tools` (on-demand MCP guidance). Extra system prompt sections injected by other plugins are dropped.
 
 ### Tool contract `<tool-contract>`
 
@@ -174,7 +174,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 
 - `lib/prompt.js` locates and parses the official minimal preset YAML via `createRequire` / `import.meta.resolve`, extracting `persona.config.prefix`.
 - Calls `systemPrompt.suppressRuntimeContext()` to disable the host runtime-context system section.
-- On `system-prompt/assemble` with prepend priority, filters sections to keep only `deployment:persona-prefix`, `tools:sdk`, and sections matching `^mcp:.+:tools$`; keeps a single persona prefix and forces it to the resolved text.
+- On `system-prompt/assemble` with prepend priority, filters sections to keep only `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and sections matching `^mcp:.+:tools$`; keeps a single persona prefix and forces it to the resolved text.
 
 ### Tool gate
 

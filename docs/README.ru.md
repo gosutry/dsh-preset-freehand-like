@@ -48,7 +48,7 @@ dsh plugin --profile <profile> add <каталог-плагина-или-реп�
 - По умолчанию читает префикс персоны из официального minimal-пресета DSH (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` или `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Можно переопределить фиксированным текстом через `prompt.basePrompt`.
 - Отключает стандартную инъекцию системного раздела runtime-context хоста.
-- При сборке системного промпта сохраняются только: префикс персоны (один раз), `tools:sdk` (подписи инструментов PTC) и `mcp:<server>:tools` (указания MCP по требованию). Дополнительные системные разделы, внедряемые другими плагинами, отбрасываются.
+- При сборке системного промпта сохраняются только: префикс персоны (один раз), `tools:sdk` (подписи инструментов PTC), `ui:deliverable-file-references` (только PTC, предложения с present удаляются) и `mcp:<server>:tools` (указания MCP по требованию). Дополнительные системные разделы, внедряемые другими плагинами, отбрасываются.
 
 ### Контракт инструментов `<tool-contract>`
 
@@ -174,7 +174,7 @@ Backend-API страницы настроек:
 
 - `lib/prompt.js` находит и разбирает YAML официального minimal-пресета через `createRequire` / `import.meta.resolve`, извлекая `persona.config.prefix`.
 - Вызывает `systemPrompt.suppressRuntimeContext()`, отключая системный раздел runtime-context хоста.
-- На `system-prompt/assemble` с приоритетом prepend фильтрует разделы, оставляя только `deployment:persona-prefix`, `tools:sdk` и разделы, соответствующие `^mcp:.+:tools$`; сохраняет один префикс персоны и принудительно подставляет разрешённый текст.
+- На `system-prompt/assemble` с приоритетом prepend фильтрует разделы, оставляя только `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (только PTC, предложения с present удаляются) и разделы, соответствующие `^mcp:.+:tools$`; сохраняет один префикс персоны и принудительно подставляет разрешённый текст.
 
 ### Шлюз инструментов
 

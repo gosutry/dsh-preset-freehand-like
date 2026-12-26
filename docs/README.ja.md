@@ -48,7 +48,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 既定では、DSH 公式 minimal プリセットのペルソナプレフィックスを読み込みます（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` または `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - プラグイン設定 `prompt.basePrompt` で固定テキストに上書きできます。
 - ホスト既定の runtime-context システムセクション注入を無効にします。
-- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`tools:sdk`（PTC のツール署名）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄されます。
+- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`tools:sdk`（PTC のツール署名）、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄されます。
 
 ### ツール契約 `<tool-contract>`
 
@@ -174,7 +174,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - `lib/prompt.js` は `createRequire` / `import.meta.resolve` で公式 minimal プリセット YAML を特定・解析し、`persona.config.prefix` を抽出します。
 - `systemPrompt.suppressRuntimeContext()` を呼び出し、ホストの runtime-context システムセクションを無効にします。
-- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`tools:sdk`、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
+- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`tools:sdk`、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
 
 ### ツールゲート
 
