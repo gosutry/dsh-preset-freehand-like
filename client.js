@@ -1343,37 +1343,53 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** 合并单模型草稿与有效全局参数；空字段继承全局值。 */
-    function effectivePolicyFromDraft(row, global) {
+    /** 合并单模型草稿与有效全局参数；空字段先继承全局显式值，否则用该模型自己的默认值。 */
+    function effectivePolicyFromDraft(row, global, policyDefaults, globalDraft) {
       if (!isPlainObject(row) || !isPlainObject(global)) return null
+      const defaults = isPlainObject(policyDefaults) ? policyDefaults : null
+      if (defaults === null) return null
+      const globalDraftObj = isPlainObject(globalDraft) ? globalDraft : {}
+      const globalThresholdExplicit = loosePercent(globalDraftObj.thresholdRatio)
+      const globalHeadroomExplicit = looseInt(globalDraftObj.headroomTokens)
+      const globalMaxExplicit = looseInt(globalDraftObj.maxTokens, true)
+      const globalRetainTokensExplicit = trim(globalDraftObj.retainTokens) !== ''
+      const globalRetainRatioExplicit = trim(globalDraftObj.retainRatio) !== ''
+      const globalRetriesExplicit = looseInt(globalDraftObj.compactionRetries)
+      const globalOverflowExplicit = looseInt(globalDraftObj.maxOverflowRetries)
       const pThreshold = loosePercent(row.thresholdRatio)
       const pHeadroom = looseInt(row.headroomTokens)
       const pMaxRaw = looseInt(row.maxTokens, true)
-      const thresholdRatio = pThreshold ?? global.thresholdRatio
-      const headroomTokens = pHeadroom ?? global.headroomTokens
+      const thresholdRatio = pThreshold ?? globalThresholdExplicit ?? defaults.thresholdRatio
+      const headroomTokens = pHeadroom ?? globalHeadroomExplicit ?? defaults.headroomTokens
       const ratioRaw = trim(row.retainRatio)
       const tokensRaw = trim(row.retainTokens)
       let retention
       if (tokensRaw !== '') {
         const parsed = looseInt(tokensRaw)
-        retention = parsed === undefined ? global.retention : { mode: 'tokens', tokens: parsed }
+        retention = parsed === undefined ? retentionFromDefaults(defaults) : { mode: 'tokens', tokens: parsed }
       } else if (ratioRaw !== '') {
         const parsed = loosePercent(ratioRaw)
-        retention = parsed === undefined ? global.retention : { mode: 'ratio', ratio: parsed }
-      } else {
+        retention = parsed === undefined ? retentionFromDefaults(defaults) : { mode: 'ratio', ratio: parsed }
+      } else if (globalRetainTokensExplicit || globalRetainRatioExplicit) {
         retention = global.retention
+      } else {
+        retention = retentionFromDefaults(defaults)
       }
       if (retention === null
         || (retention.mode === 'ratio' && typeof retention.ratio !== 'number')
         || (retention.mode === 'tokens' && typeof retention.tokens !== 'number')) return null
       let maxTokens
       if (pMaxRaw !== undefined) maxTokens = pMaxRaw
-      else if (global.rawMaxTokens === undefined && pHeadroom !== undefined) maxTokens = pHeadroom
-      else maxTokens = global.maxTokens
+      else if (globalMaxExplicit !== undefined) maxTokens = globalMaxExplicit
+      else if (pHeadroom !== undefined) maxTokens = pHeadroom
+      else if (globalHeadroomExplicit !== undefined) maxTokens = globalHeadroomExplicit
+      else maxTokens = defaults.maxTokens
       const summaryProvider = trim(row.summarizationProvider) || global.summaryProvider
+        || (typeof defaults.summarizationProvider === 'string' ? defaults.summarizationProvider : '')
       const summaryModel = trim(row.summarizationModel) || global.summaryModel
-      const compactionRetries = looseInt(row.compactionRetries) ?? global.compactionRetries
-      const maxOverflowRetries = looseInt(row.maxOverflowRetries) ?? global.maxOverflowRetries
+        || (typeof defaults.summarizationModel === 'string' ? defaults.summarizationModel : '')
+      const compactionRetries = looseInt(row.compactionRetries) ?? globalRetriesExplicit ?? defaults.compactionRetries
+      const maxOverflowRetries = looseInt(row.maxOverflowRetries) ?? globalOverflowExplicit ?? defaults.maxOverflowRetries
       return {
         thresholdRatio,
         headroomTokens,
@@ -1426,7 +1442,7 @@ window.__ModuleLoader__.load({
       const actualTrigger = Math.floor(Math.min(ratioLine, pressureBudget))
       const retainTokens = effective.retention.mode === 'tokens'
         ? effective.retention.tokens
-        : Math.floor(messageBudget * effective.retention.ratio)
+        : Math.floor(actualTrigger * effective.retention.ratio)
       return {
         status: 'ready',
         contextWindow,
@@ -1570,18 +1586,14 @@ window.__ModuleLoader__.load({
       const maxTokens = parseOptionalInt(draft.maxTokens, { positive: true })
       if (!maxTokens.ok) errors.push(`摘要输出上限：${maxTokens.message}`)
 
-      // 先算出全局触发点，后面用它检查保留比例/保留 token 是否越界。
-      const globalThreshold = threshold.ok && threshold.present ? threshold.value : defaults.thresholdRatio
-      if (!globalFixedRetain && retainRatio.ok && retainRatio.present && retainRatio.value >= globalThreshold) {
-        errors.push('原文保留比例必须小于触发比例')
+      // 原文保留比例是触发点的比例：100% 会等于触发点，必须小于 1。
+      if (!globalFixedRetain && retainRatio.ok && retainRatio.present && retainRatio.value >= 1) {
+        errors.push('原文保留比例必须小于 100%')
       }
       if (!globalFixedRetain && !(retainRatio.ok && retainRatio.present)
         && defaults.retainTokens === undefined && typeof defaults.retainRatio === 'number'
-        && defaults.retainRatio >= globalThreshold) {
-        errors.push('原文保留比例必须小于触发比例')
-      }
-      if (headroom.ok && headroom.present && headroom.value === 0 && !(maxTokens.ok && maxTokens.present)) {
-        errors.push('安全余量为 0 时必须填写摘要输出上限')
+        && defaults.retainRatio >= 1) {
+        errors.push('原文保留比例必须小于 100%')
       }
 
       const summaryProvider = typeof draft.summarizationProvider === 'string' ? draft.summarizationProvider : ''
@@ -1639,17 +1651,12 @@ window.__ModuleLoader__.load({
         const pOverflow = parseOptionalInt(row.maxOverflowRetries)
         if (!pOverflow.ok) errors.push(`${label}·真正超限恢复次数：${pOverflow.message}`)
 
-        const policyThreshold = pThreshold.ok && pThreshold.present ? pThreshold.value : globalThreshold
         let inheritedConfigRatio
         if (rowFixedRetain || (pRetainTokens.ok && pRetainTokens.present)) inheritedConfigRatio = undefined
         else if (pRetainRatio.ok && pRetainRatio.present) inheritedConfigRatio = pRetainRatio.value
         else inheritedConfigRatio = globalFixedRetain || globalRetainTokens !== undefined ? undefined : globalRetainRatio
-        if (inheritedConfigRatio !== undefined && inheritedConfigRatio >= policyThreshold) {
-          errors.push(`${label}：原文保留比例必须小于该模型的触发比例`)
-        }
-        if (pHeadroom.ok && pHeadroom.present && pHeadroom.value === 0
-          && !(pMaxTokens.ok && pMaxTokens.present) && globalRawMaxTokens === undefined) {
-          errors.push(`${label}：安全余量为 0 时必须填写摘要输出上限`)
+        if (inheritedConfigRatio !== undefined && inheritedConfigRatio >= 1) {
+          errors.push(`${label}：原文保留比例必须小于 100%`)
         }
 
         const clean = { provider, model }
@@ -2324,16 +2331,18 @@ window.__ModuleLoader__.load({
         const defaultsReady = defaults !== null
         const writable = snapshot.writable !== false && defaultsReady
         const models = modelState.models
-        const globalEff = defaultsReady ? effectiveGlobalsFromDraft(draft, defaults) : null
         const previewKey = previewTarget !== null ? routeKey(previewTarget.provider, previewTarget.model) : ''
         const previewInfo = previewKey === '' ? undefined : modelInfo[previewKey]
+        // 默认值随模型窗口与最大输出变化：预览优先使用当前模型返回的默认值。
+        const previewDefaults = isPlainObject(previewInfo?.defaults) ? previewInfo.defaults : defaults
+        const globalEff = defaultsReady ? effectiveGlobalsFromDraft(draft, previewDefaults) : null
         // 自定义方案必须与当前会话模型完全同 provider + model，才视为命中。
         const previewPolicy = previewTarget !== null
           ? draft.modelPolicies.find(row => policyMatchesTarget(row, previewTarget))
           : undefined
         const hasPreviewPolicy = previewPolicy !== undefined
         const previewPolicyEff = hasPreviewPolicy && globalEff !== null
-          ? effectivePolicyFromDraft(previewPolicy, globalEff)
+          ? effectivePolicyFromDraft(previewPolicy, globalEff, previewDefaults, draft)
           : null
         const previewEffective = hasPreviewPolicy ? previewPolicyEff : globalEff
         const previewBudget = previewEffective === null
@@ -2395,12 +2404,10 @@ window.__ModuleLoader__.load({
 
         // 覆盖项未单独设置保留策略时，固定保留占位符只继承全局的固定 token 值；
         // 全局按比例保留时这里保持“—”，不再把比例换算成 token 冒充固定保留。
-        const policyRetainTokensPlaceholder = (row) => {
-          if (globalEff === null) return tx('defaultsUnavailableShort')
+        const policyRetainTokensPlaceholder = (row, policyEff) => {
+          if (policyEff === null) return tx('defaultsUnavailableShort')
           if (trim(row.retainRatio) !== '') return '—'
-          const globalRetention = globalEff.retention
-          if (globalRetention.mode === 'tokens') return String(globalRetention.tokens)
-          return '—'
+          return policyEff.retention.mode === 'tokens' ? String(policyEff.retention.tokens) : '—'
         }
 
         // 渲染单张模型覆盖卡：标题、预算条、指标 chips 与可折叠编辑器。
@@ -2415,9 +2422,10 @@ window.__ModuleLoader__.load({
           const meta = target !== null
             ? [entry !== undefined ? (entry.providerName || target.provider) : target.provider, target.model].filter(Boolean).join(' · ')
             : ''
-          const policyEff = globalEff === null ? null : effectivePolicyFromDraft(row, globalEff)
           const policyKey = target !== null ? routeKey(target.provider, target.model) : ''
           const info = policyKey === '' ? undefined : modelInfo[policyKey]
+          const policyDefaults = isPlainObject(info?.defaults) ? info.defaults : previewDefaults
+          const policyEff = globalEff === null ? null : effectivePolicyFromDraft(row, globalEff, policyDefaults, draft)
           const budget = policyEff === null ? { status: 'unavailable' } : computeBudget(policyEff, info)
           const summaryTarget = policyEff !== null
             && policyEff.summaryProvider !== '' && policyEff.summaryModel !== ''
@@ -2491,7 +2499,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('thresholdRatio')),
                 textInput(row.thresholdRatio, value => updatePolicy(index, { thresholdRatio: value }), {
                   inputMode: 'decimal',
-                  placeholder: ph(globalEff === null ? '' : ratioInputText(globalEff.thresholdRatio)),
+                  placeholder: ph(policyEff === null ? '' : ratioInputText(policyEff.thresholdRatio)),
                   label: tx('thresholdRatio'),
                 }),
               ),
@@ -2499,7 +2507,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('headroomTokens')),
                 textInput(row.headroomTokens, value => updatePolicy(index, { headroomTokens: value }), {
                   inputMode: 'numeric',
-                  placeholder: ph(globalEff === null ? '' : String(globalEff.headroomTokens)),
+                  placeholder: ph(policyEff === null ? '' : String(policyEff.headroomTokens)),
                   label: tx('headroomTokens'),
                 }),
               ),
@@ -2509,8 +2517,8 @@ window.__ModuleLoader__.load({
                   inputMode: 'decimal',
                   placeholder: ph(rowFixedRetainEntered
                     ? '—'
-                    : (globalEff !== null && globalEff.retention.mode === 'ratio'
-                        ? ratioInputText(globalEff.retention.ratio) : '—')),
+                    : (policyEff !== null && policyEff.retention.mode === 'ratio'
+                        ? ratioInputText(policyEff.retention.ratio) : '—')),
                   disabled: rowFixedRetainEntered,
                   muted: rowFixedRetainEntered,
                   label: tx('retainRatio'),
@@ -2520,7 +2528,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('retainTokens')),
                 textInput(row.retainTokens, value => updatePolicy(index, { retainTokens: value }), {
                   inputMode: 'numeric',
-                  placeholder: policyRetainTokensPlaceholder(row),
+                  placeholder: policyRetainTokensPlaceholder(row, policyEff),
                   label: tx('retainTokens'),
                 }),
               ),
@@ -2536,7 +2544,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('compactionRetries')),
                 textInput(row.compactionRetries, value => updatePolicy(index, { compactionRetries: value }), {
                   inputMode: 'numeric',
-                  placeholder: ph(globalEff === null ? '' : String(globalEff.compactionRetries)),
+                  placeholder: ph(policyEff === null ? '' : String(policyEff.compactionRetries)),
                   label: tx('compactionRetries'),
                 }),
               ),
@@ -2544,7 +2552,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'fh-label' }, tx('maxOverflowRetries')),
                 textInput(row.maxOverflowRetries, value => updatePolicy(index, { maxOverflowRetries: value }), {
                   inputMode: 'numeric',
-                  placeholder: ph(globalEff === null ? '' : String(globalEff.maxOverflowRetries)),
+                  placeholder: ph(policyEff === null ? '' : String(policyEff.maxOverflowRetries)),
                   label: tx('maxOverflowRetries'),
                 }),
               ),
@@ -2640,7 +2648,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('thresholdRatio')),
                   textInput(draft.thresholdRatio, value => updateField('thresholdRatio', value), {
                     inputMode: 'decimal',
-                    placeholder: followCustomPlaceholder ?? (defaultsReady ? ratioInputText(defaults.thresholdRatio) : tx('defaultsUnavailableShort')),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? ratioInputText(previewDefaults.thresholdRatio) : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('thresholdRatio'),
                   }),
@@ -2649,7 +2657,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('headroomTokens')),
                   textInput(draft.headroomTokens, value => updateField('headroomTokens', value), {
                     inputMode: 'numeric',
-                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.headroomTokens) : tx('defaultsUnavailableShort')),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(previewDefaults.headroomTokens) : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('headroomTokens'),
                   }),
@@ -2661,7 +2669,7 @@ window.__ModuleLoader__.load({
                     placeholder: followCustomPlaceholder ?? (globalFixedRetainEntered
                       ? '—'
                       : (defaultsReady
-                          ? (typeof defaults.retainTokens === 'number' ? '—' : ratioInputText(defaults.retainRatio))
+                          ? (typeof previewDefaults.retainTokens === 'number' ? '—' : ratioInputText(previewDefaults.retainRatio))
                           : tx('defaultsUnavailableShort'))),
                     ...followCustomInputOptions,
                     disabled: hasPreviewPolicy || globalFixedRetainEntered,
@@ -2674,7 +2682,7 @@ window.__ModuleLoader__.load({
                   textInput(draft.retainTokens, value => updateField('retainTokens', value), {
                     inputMode: 'numeric',
                     placeholder: followCustomPlaceholder ?? (defaultsReady
-                      ? (typeof defaults.retainTokens === 'number' ? String(defaults.retainTokens) : '—')
+                      ? (typeof previewDefaults.retainTokens === 'number' ? String(previewDefaults.retainTokens) : '—')
                       : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('retainTokens'),
@@ -2684,7 +2692,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('maxTokens')),
                   textInput(draft.maxTokens, value => updateField('maxTokens', value), {
                     inputMode: 'numeric',
-                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.maxTokens) : tx('defaultsUnavailableShort')),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(previewDefaults.maxTokens) : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('maxTokens'),
                   }),
@@ -2714,7 +2722,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('compactionRetries')),
                   textInput(draft.compactionRetries, value => updateField('compactionRetries', value), {
                     inputMode: 'numeric',
-                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.compactionRetries) : tx('defaultsUnavailableShort')),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(previewDefaults.compactionRetries) : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('compactionRetries'),
                   }),
@@ -2723,7 +2731,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'fh-label' }, tx('maxOverflowRetries')),
                   textInput(draft.maxOverflowRetries, value => updateField('maxOverflowRetries', value), {
                     inputMode: 'numeric',
-                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(defaults.maxOverflowRetries) : tx('defaultsUnavailableShort')),
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(previewDefaults.maxOverflowRetries) : tx('defaultsUnavailableShort')),
                     ...followCustomInputOptions,
                     label: tx('maxOverflowRetries'),
                   }),

@@ -48,12 +48,12 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 既定では、DSH 公式 minimal プリセットのペルソナプレフィックスを読み込みます（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` または `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - プラグイン設定 `prompt.basePrompt` で固定テキストに上書きできます。
 - ホスト既定の runtime-context システムセクション注入を無効にします。
-- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`tools:sdk`（PTC のツール署名）、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄されます。
+- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`behavior:progress-updates`（ホストが当該プラグインを提供する場合）、`tools:sdk`（PTC のツール署名）、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄され、ホストツールが提供する `tool:bash` や `tool:jobs` などの独立した guidance セクションも含まれます。
 
 ### ツール契約 `<tool-contract>`
 
-- ネイティブモード：モデルに見えるツール定義から、トップレベルの `description` とパラメータ内の `description` 注釈を剥がします。型、`required`、`enum`、`const`、`default`、`examples` は保持します。ツールとパラメータの説明は `<tool-contract>` ユーザーメッセージで提供します。
-- PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します。`run_code` 自体の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例は `<tool-contract>` メッセージに置きます。
+- ネイティブモード：モデルに見えるツール定義から、トップレベルの `description` とパラメータ内の `description` 注釈を剥がします。型、`required`、`enum`、`const`、`default`、`examples` は保持します。ツールとパラメータの説明は `<tool-contract>` ユーザーメッセージで提供します。このメッセージは `default`/`examples` を重複して注入しません。
+- PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します（公式の `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` 宣言は保持せず、実行時にこれらの型へ依存しません）。`run_code` 自体の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例は `<tool-contract>` メッセージに置きます。
 - ツール集合が変わると、契約メッセージは置換通知付きで再発行されます。ツールが削除されると失効通知を発行します。圧縮で古い契約メッセージが隠された場合、次のステップで現在のツールスナップショットから再構築されます。
 - 契約内容は SHA-256 ダイジェストで重複排除され、内容が変わらなければ再注入されません。
 
@@ -78,7 +78,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 管理対象の各 agent は pre-step で利用可能なスキルを取得します。スキル一覧が変わったときだけ `<system-reminder>` カタログを注入または更新し、エントリは `- 名前: 説明 (場所)` 形式で、説明は既定で 500 文字に切り詰めます。
 - ネイティブモードではファイルシステムディレクトリ内のスキルのみを残します（`.asar` アーカイブ内のスキルは除外）。PTC モードではモデル呼び出し可能なすべてのスキルを残します。
 - ユーザーメッセージ内の `/skill-name`（小文字英字、数字、ハイフン）は、対応するスキルの完全な説明に展開されます。ユーザー呼び出し可能なスキルである必要があり、同じ名前・同じ形式は 1 回だけ展開されます。
-- PTC モードでは `tools.skill({ name })` でスキル全文をオンデマンド読み込みできます。ネイティブモードでは `skill` ツールを公開せず、カタログに `SKILL.md` のパスを表示します。
+- PTC モードでは `tools.skill({ name })` でスキル全文をオンデマンド読み込みできます。ネイティブモードでは `skill` ツールを公開せず、カタログに `SKILL.md` のパスを表示し、モデルは shell で読み取ります。
 
 ### 完全な出力ログ
 
@@ -105,6 +105,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 設定ページは設定エリアに **Freehand 風モード** として登録され、順序は 60 です。設定ページ UI 行を無効にしてもページが隠れるだけで、保存済み設定とプリセット本体には影響しません。
 
 - **自動圧縮**：既定ではオフ。オフ時は自動圧力圧縮、モデル切替時圧縮、オーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。
+- **既定パラメータ**：トリガー比率 100%、安全余量 `max(0, ウィンドウ − 2×出力予約)`、要約出力上限は出力予約と同じ、保持 0、圧縮不足時の再試行とオーバーフロー復旧は各 1 回。
+- **出力予約 O**：リクエストヘッダーの `maxTokens` を優先し、なければモデルの `defaultMaxTokens`。O が欠落または 0 のときエンジンは `floor(ウィンドウ / 3)` にフォールバックし、`0 < O < ウィンドウ` を要求します。
 - **トリガーと保持**：トリガー比率（%）、安全余量（トークン）、原文保持比率（%）または固定保持（トークン）、要約出力上限（トークン）。
 - **要約と再試行**：要約モデル（provider/model をペアで選択）、圧縮不足時の再試行回数、実際のオーバーフロー復旧回数。
 - **モデル別カスタム**：モデルごとに圧縮スキームカードを 1 枚。追加・編集・削除可能。未入力のフィールドはグローバル値を継承します。
@@ -112,7 +114,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
   - メッセージ予算 = コンテキストウィンドウ − モデル最大出力
   - 圧力予算 = メッセージ予算 − 安全余量
   - 実際のトリガーポイント = `min(floor(ウィンドウ × トリガー比率), 圧力予算)`
-  - 原文保持は固定トークン、または `floor(メッセージ予算 × 保持比率)`
+  - 原文保持は固定トークン、または `floor(実際のトリガーポイント × 保持比率)`
   - 原文保持が実際のトリガーポイント未満でない場合に警告を表示。
 - **保存動作**：明示的に入力したフィールドだけを設定に書き込み、空フィールドは `unset` で上書きを解除し既定値を継承します。保存前に入力とモデル上書きの一意性を検証します。設定リビジョンが競合すると保存を拒否し、再試行を促します。
 - **デフォルトに戻す / 変更を破棄 / 設定を保存**：それぞれ全上書きのクリア、最後に保存したスナップショットへ戻す、フォーム変更の送信を行います。
@@ -122,7 +124,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 | メソッド | パス | 用途 |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | モデルカタログ、既定モデル、ログ統計、公式圧縮既定値、エラー情報を返す |
+| `GET` | `/freehand-like-settings/state` | モデルカタログ、既定モデル、ログ統計、既定モデルから計算した圧縮既定値、エラー情報を返す |
 | `GET` | `/freehand-like-settings/model-info?provider=&model=` | モデルのコンテキストウィンドウと既定最大出力を照会 |
 | `POST` | `/freehand-like-settings/clear-logs` | 同一オリジンでログをクリアし、最新統計を返す |
 
@@ -144,6 +146,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `output-log.enabled` | `true` | 完全な出力ログを書き込むか |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | ログルート。相対パスはパッケージルート基準で解決 |
 
+`freehand-like-settings` 行の圧縮フィールド（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）は設定ページから書き込まれ、上記の固定既定値表には含まれません。`auto` の既定値は `false` です。
+
 ## 互換性と制限
 
 - 対応 DSH `>=0.3.0-rc.2 <1.0.0-0`。
@@ -155,6 +159,12 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 出力ログはディスクを消費し続けます。設定ページで手動クリーンアップしてください。アクティブログは削除できません。
 - `prompt.basePrompt` が `null` の場合、公式 minimal プリセットに依存します。ホストに `@deepseek-ai/dsh-web-app` または `@deepseek-ai/dsh-sdk-preset` がなく、`basePrompt` も明示設定されていない場合、プラグインの読み込みは失敗します。
 - PTC モードは公式 `PtcToolRegistry` のエントリ構造に依存します。上流の構造が変わった場合、プラグインは黙って縮退せず、有効化段階でエラーを出します。
+- プロンプトのホワイトリストはホストツールの独立した guidance セクション（`tool:bash`、`tool:jobs` など）を除外します。ツール説明はコンパクト定義と `<tool-contract>` から提供されますが、対応する動作指針はシステムプロンプトに入りません。
+- 予算プレビューはモデルの `defaultMaxTokens` をそのまま使用します。エンジンは `defaultMaxTokens` が欠落または 0 のとき `floor(ウィンドウ / 3)` にフォールバックするため、表示されるトリガーポイントが異なる場合があります。
+- 設定ページは Schemastery schema で送信し、プラグイン実行時にさらに厳格な規則で再検証します。手動パッチで不正な組み合わせを書いた場合、`/state` は実行時の `validationError` を返さないため、ページ上では保存済みでもエンジンは旧設定を維持することがあります。
+- `tools/change` 時のゲート更新に失敗すると、先に旧制限を解放して警告ログだけを記録します。ホストやカスタムプラグインが更新失敗を引き起こした場合、その agent は一時的にホワイトリスト制約を受けない可能性があります。
+- `jobs` サービスを再読み込みすると、出力ログのクロージャ内の `disposed` がリセットされず、以降のログ出力が停止することがあります。プラグイン再読み込みまたはホスト再起動で復旧します。
+- 完全な出力ログはコマンドと生の出力を記録し、機密情報を含む可能性があります。ファイル権限 `0600` だけで保護されるため、設定ページから手動で削除してください。
 
 ## 技術実装
 
@@ -174,7 +184,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - `lib/prompt.js` は `createRequire` / `import.meta.resolve` で公式 minimal プリセット YAML を特定・解析し、`persona.config.prefix` を抽出します。
 - `systemPrompt.suppressRuntimeContext()` を呼び出し、ホストの runtime-context システムセクションを無効にします。
-- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`tools:sdk`、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
+- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
 
 ### ツールゲート
 
@@ -213,9 +223,9 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 ### 圧縮・設定・国際化
 
-- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承します。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
-- `lib/official-compaction.js` は最小の stub コンテキストで `BasicCompactionEngine` をインスタンス化し、公式 schema に既定値を解決させます。古くなりやすい既定値をローカルに複製しません。
-- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、公式エンジンに完全な `engineConfig` を解決させます。`auto` が未入力の場合は `false` に強制します。
+- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承し、`super(ctx, { auto: true })` で自動リスナーを登録したうえで `refreshEngineConfig()` が設定から `auto` を読み込みます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
+- `lib/compaction-config.js` は対象モデルのウィンドウと出力予約から既定のトリガー、安全余量、要約上限、保持量を計算し、グローバル/モデル別上書きを統合します。`lib/compaction-prompt.js`、`lib/compaction-messages.js`、`lib/compaction-transaction.js` がそれぞれ圧縮指示、要約入力、圧縮トランザクションを担当します。
+- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `false` に強制します。プラグインはホスト `BasicCompactionEngine` の公式既定値を使用して圧縮パラメータを解決しません。
 - `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
 - `lib/settings-route.js` は `/freehand-like-settings` プレフィックス配下にルートをマウントします。POST のログクリアは `Sec-Fetch-Site` と `Origin`/`Host` の同一オリジンを検査します。
 - `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React またはネイティブ DOM フォールバックで予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します。
@@ -226,7 +236,9 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | パス | 役割 |
 | --- | --- |
 | `cordis.patch.yml` | プラグイン行、プリセットプラグインテーブル、PTC 専用プラグイン、基本設定 |
+| `lib/index.js` | `freehand-like-settings` UI 行エントリと自動フォーム無効化 |
 | `lib/preset.js` | ネイティブ/PTC プリセット登録と設定読み込み |
+| `lib/preset-agents.js` | preset scope の帰属と存続 agent の補助 |
 | `lib/prompt.js` | 公式 minimal ペルソナ解決とシステムプロンプトフィルタ |
 | `lib/gate.js` | ツールホワイトリストと `tools.restrict` の更新 |
 | `lib/shell-registry.js` | shell/terminals ツールの実際の登録名を観測 |
@@ -237,7 +249,12 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `lib/meter.js` | トークン水位注入と遅延 runtime-context 処理 |
 | `lib/output-log.js` | 完全なツール出力ログと結果通知 |
 | `lib/log-cleanup.js` | ログ走査、アクティブファイルのスキップ、クリーンアップ |
-| `lib/compaction.js` | 自動圧縮スイッチと公式圧縮エンジンへの適応 |
+| `lib/compaction.js` | 圧縮エンジン、自動スイッチ、要約呼び出し |
+| `lib/compaction-config.js` | モデルウィンドウ/出力予約から圧縮パラメータを解決 |
+| `lib/compaction-messages.js` | 要約入力の再構築と reasoning 除去 |
+| `lib/compaction-prompt.js` | 圧縮指示と `<session-history>` フレーミング |
+| `lib/compaction-transaction.js` | 選択、ロック、トランザクションのコミット/ロールバック、flush |
+| `lib/settings-schema.js` | 設定フォームの Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 設定検証、サービス、HTTP ルート |
 | `client.js` | Web 設定ページ |
 | `locale/` | 8 言語のメタデータと設定ページ文言 |

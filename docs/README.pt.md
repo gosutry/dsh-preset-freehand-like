@@ -48,12 +48,12 @@ Observações:
 - Por padrão, lê o prefixo de persona do preset minimal oficial do DSH (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` ou `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Pode ser substituído por texto fixo via `prompt.basePrompt`.
 - Desativa a injeção padrão da seção de sistema runtime-context do host.
-- Ao montar o prompt do sistema, mantém apenas: prefixo de persona (uma vez), `tools:sdk` (assinaturas de ferramentas PTC), `ui:deliverable-file-references` (somente PTC, frases com present removidas) e `mcp:<server>:tools` (orientações MCP sob demanda). Seções extras de prompt do sistema injetadas por outros plugins são descartadas.
+- Ao montar o prompt do sistema, mantém apenas: prefixo de persona (uma vez), `behavior:progress-updates` (quando o host fornece esse plugin), `tools:sdk` (assinaturas de ferramentas PTC), `ui:deliverable-file-references` (somente PTC, frases com present removidas) e `mcp:<server>:tools` (orientações MCP sob demanda). Seções extras de prompt do sistema injetadas por outros plugins são descartadas, incluindo seções de orientação independentes de ferramentas do host como `tool:bash` e `tool:jobs`.
 
 ### Contrato de ferramentas `<tool-contract>`
 
-- Modo nativo: nas definições de ferramentas visíveis ao modelo, a `description` de nível superior e as anotações `description` dos parâmetros são removidas; tipos, `required`, `enum`, `const`, `default` e `examples` permanecem. Descrições de ferramentas e parâmetros são fornecidas por uma mensagem de usuário `<tool-contract>`.
-- Modo PTC: `tools:sdk` mantém apenas o preâmbulo fixo oficial e as assinaturas de tipo compactas `declare const tools`; a `description` do `run_code` e as descrições de seus parâmetros ficam vazias; descrições de ferramentas/parâmetros, padrões e exemplos ficam na mensagem `<tool-contract>`.
+- Modo nativo: nas definições de ferramentas visíveis ao modelo, a `description` de nível superior e as anotações `description` dos parâmetros são removidas; tipos, `required`, `enum`, `const`, `default` e `examples` permanecem. Descrições de ferramentas e parâmetros são fornecidas por uma mensagem de usuário `<tool-contract>`; essa mensagem não duplica `default`/`examples`.
+- Modo PTC: `tools:sdk` mantém apenas o preâmbulo fixo oficial e as assinaturas de tipo compactas `declare const tools` (as declarações oficiais `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` não são mantidas; o runtime não depende desses tipos); a `description` do `run_code` e as descrições de seus parâmetros ficam vazias; descrições de ferramentas/parâmetros, padrões e exemplos ficam na mensagem `<tool-contract>`.
 - Quando o conjunto de ferramentas muda, a mensagem de contrato é republicada com aviso de substituição; quando ferramentas são removidas, um aviso de retirada é publicado; se a compactação ocultar a mensagem de contrato antiga, ela é reconstruída a partir do snapshot atual de ferramentas na próxima etapa.
 - O conteúdo do contrato é deduplicado por digest SHA-256; se não mudar, não é injetado novamente.
 
@@ -78,7 +78,7 @@ Uma vez por turno, quando acionado por mensagem de usuário, contexto de tempo o
 - Cada agente gerenciado obtém as skills disponíveis no pre-step; somente quando a lista de skills muda um catálogo `<system-reminder>` é injetado ou atualizado, com entradas no formato `- nome: descrição (localização)` e descrição truncada em 500 caracteres por padrão.
 - O modo nativo mantém apenas skills em diretórios do sistema de arquivos (exclui skills dentro de arquivos `.asar`); o modo PTC mantém todas as skills invocáveis pelo modelo.
 - `/skill-name` em mensagens de usuário (letras minúsculas, dígitos, hífens) é expandido para as instruções completas da skill; a skill deve ser invocável pelo usuário e o mesmo nome e forma são expandidos apenas uma vez.
-- No modo PTC, `tools.skill({ name })` carrega o texto completo da skill sob demanda; o modo nativo não expõe a ferramenta `skill` e o catálogo informa o caminho de `SKILL.md`.
+- No modo PTC, `tools.skill({ name })` carrega o texto completo da skill sob demanda; o modo nativo não expõe a ferramenta `skill` e o catálogo informa o caminho de `SKILL.md`, que o modelo lê com o shell.
 
 ### Logs completos de saída
 
@@ -105,6 +105,8 @@ Diretório padrão: `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-like/log
 A página de configuração é registrada na área de configurações como **Modo Freehand-like**, ordem 60. Desativar a linha de UI da página apenas oculta a página; não afeta as configurações salvas nem o preset em si.
 
 - **Compactação automática**: desativada por padrão. Quando desativada, não realiza compactação automática por pressão, compactação por troca de modelo nem recuperação de estouro; `/compact` manual continua funcionando.
+- **Parâmetros padrão**: taxa de disparo 100%, margem de segurança `max(0, janela − 2×reserva de saída)`, limite de saída do resumo igual à reserva de saída, retenção 0 e 1 tentativa cada para compactação insuficiente e recuperação de estouro.
+- **Reserva de saída O**: prioriza `maxTokens` do cabeçalho da requisição; caso contrário, o `defaultMaxTokens` do modelo; quando O falta ou é 0, o motor usa `floor(janela / 3)` e exige `0 < O < janela`.
 - **Disparo e retenção**: taxa de disparo (%), margem de segurança (tokens), taxa de retenção literal (%) ou retenção fixa (tokens), limite de saída do resumo (tokens).
 - **Resumo e tentativas**: modelo de resumo (provider/model escolhidos em par), tentativas de compactação insuficiente, tentativas de recuperação de estouro real.
 - **Substituições por modelo**: um cartão de esquema de compactação por modelo; adicionar, editar, remover; campos vazios herdam os valores globais.
@@ -112,7 +114,7 @@ A página de configuração é registrada na área de configurações como **Mod
   - Orçamento de mensagens = janela de contexto − saída máxima do modelo
   - Orçamento de pressão = orçamento de mensagens − margem de segurança
   - Ponto de disparo real = `min(floor(janela × taxa de disparo), orçamento de pressão)`
-  - A retenção literal é tokens fixos ou `floor(orçamento de mensagens × taxa de retenção)`
+  - A retenção literal é tokens fixos ou `floor(ponto de disparo real × taxa de retenção)`
   - Exibe aviso quando a retenção literal não é menor que o ponto de disparo real.
 - **Comportamento de salvamento**: apenas campos preenchidos explicitamente são gravados na configuração; campos vazios usam `unset` para limpar substituições e herdar padrões; antes de salvar, valida entradas e unicidade das substituições por modelo; um conflito de revisão de configuração rejeita o salvamento e solicita nova tentativa.
 - **Redefinir padrões / Descartar alterações / Salvar configurações**: limpam todas as substituições, retornam ao último snapshot salvo e enviam alterações do formulário, respectivamente.
@@ -122,7 +124,7 @@ APIs de backend da página de configuração:
 
 | Método | Caminho | Finalidade |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | Retorna catálogo de modelos, modelo padrão, estatísticas de logs, padrões oficiais de compactação e erros |
+| `GET` | `/freehand-like-settings/state` | Retorna catálogo de modelos, modelo padrão, estatísticas de logs, padrões de compactação calculados para o modelo padrão e erros |
 | `GET` | `/freehand-like-settings/model-info?provider=&model=` | Consulta a janela de contexto e a saída máxima padrão de um modelo |
 | `POST` | `/freehand-like-settings/clear-logs` | Limpa logs em solicitações de mesma origem e retorna estatísticas atualizadas |
 
@@ -144,6 +146,8 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 | `output-log.enabled` | `true` | Se grava logs completos de saída |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Raiz dos logs; caminhos relativos são resolvidos em relação à raiz do pacote |
 
+Os campos de compactação da linha `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) são gravados pela página de configuração e não constam na tabela de padrões fixos acima; `auto` é `false` por padrão.
+
 ## Compatibilidade e limitações
 
 - Requer DSH `>=0.3.0-rc.2 <1.0.0-0`.
@@ -155,6 +159,12 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 - Os logs de saída continuam consumindo disco; limpe-os manualmente na página de configuração; logs ativos não podem ser excluídos.
 - Quando `prompt.basePrompt` é `null`, o plugin depende do preset minimal oficial; se o host não tiver `@deepseek-ai/dsh-web-app` ou `@deepseek-ai/dsh-sdk-preset` e `basePrompt` não estiver configurado explicitamente, o carregamento do plugin falha.
 - O modo PTC depende da estrutura de entrada do `PtcToolRegistry` oficial; se a estrutura upstream mudar, o plugin falha na ativação em vez de degradar silenciosamente.
+- A lista de permissões do prompt filtra seções de orientação independentes das ferramentas do host (`tool:bash`, `tool:jobs` etc.); as descrições das ferramentas continuam vindas de definições compactas e `<tool-contract>`, mas as orientações de comportamento correspondentes não entram no prompt do sistema.
+- A prévia do orçamento usa diretamente o `defaultMaxTokens` do modelo; o motor usa `floor(janela / 3)` quando `defaultMaxTokens` falta ou é 0, então os pontos de disparo exibidos podem diferir.
+- A página de configuração envia pelo esquema Schemastery e o runtime do plugin revalida com regras mais estritas; se um patch manual gravar uma combinação inválida, `/state` não informa o `validationError` do runtime, a página pode mostrar salvo enquanto o motor mantém a configuração antiga.
+- Quando a atualização do portão em `tools/change` falha, a restrição antiga é liberada primeiro e apenas um aviso é registrado; se o host ou um plugin personalizado causar a falha, esse agente pode ficar temporariamente sem a restrição da allowlist.
+- Após recarregar o serviço `jobs`, o `disposed` na closure do output-log não é redefinido; os logs seguintes podem parar. Recarregue o plugin ou reinicie o host para recuperar.
+- Os logs completos de saída gravam comandos e saída bruta e podem conter informações sensíveis; são protegidos apenas por permissões `0600` e devem ser limpos manualmente na página de configuração.
 
 ## Implementação técnica
 
@@ -174,7 +184,7 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 
 - `lib/prompt.js` localiza e analisa o YAML do preset minimal oficial via `createRequire` / `import.meta.resolve`, extraindo `persona.config.prefix`.
 - Chama `systemPrompt.suppressRuntimeContext()` para desativar a seção de sistema runtime-context do host.
-- Em `system-prompt/assemble` com prioridade prepend, filtra seções e mantém apenas `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (somente PTC, frases com present removidas) e as que correspondem a `^mcp:.+:tools$`; mantém um único prefixo de persona e força o texto resolvido.
+- Em `system-prompt/assemble` com prioridade prepend, filtra seções e mantém apenas `deployment:persona-prefix`, `behavior:progress-updates`, `tools:sdk`, `ui:deliverable-file-references` (somente PTC, frases com present removidas) e as que correspondem a `^mcp:.+:tools$`; mantém um único prefixo de persona e força o texto resolvido.
 
 ### Portão de ferramentas
 
@@ -213,9 +223,9 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 
 ### Compactação, configuração e internacionalização
 
-- `lib/compaction.js` estende o `BasicCompactionEngine` oficial; o interruptor de compactação automática é controlado por `freehandLikeSettings.getEngineConfig().auto`; `compactNow` não é restrito pelo interruptor automático.
-- `lib/official-compaction.js` instancia `BasicCompactionEngine` com um contexto stub mínimo para que o schema oficial resolva os padrões por conta própria, evitando duplicar localmente um padrão que pode ficar obsoleto.
-- `lib/settings.js` faz validação estrita de campos, validação em par do modelo de resumo e validação de unicidade das substituições por modelo, e deixa o motor oficial resolver o `engineConfig` completo; `auto` é forçado para `false` quando não informado.
+- `lib/compaction.js` estende o `BasicCompactionEngine` oficial, registra os listeners automáticos com `super(ctx, { auto: true })` e depois `refreshEngineConfig()` lê `auto` das configurações; o interruptor de compactação automática é controlado por `freehandLikeSettings.getEngineConfig().auto`; `compactNow` não é restrito pelo interruptor automático.
+- `lib/compaction-config.js` calcula disparo, margem de segurança, limite de resumo e retenção padrão por janela/reserva de saída do modelo de destino e mescla substituições globais/por modelo; `lib/compaction-prompt.js`, `lib/compaction-messages.js` e `lib/compaction-transaction.js` cuidam da instrução de compactação, entrada de resumo e transação.
+- `lib/settings.js` faz validação estrita de campos, validação em par do modelo de resumo e validação de unicidade das substituições por modelo, retornando `overrides` e `engineConfig`; `auto` é forçado para `false` quando não informado. O plugin não usa os padrões oficiais do `BasicCompactionEngine` do host para resolver parâmetros de compactação.
 - `lib/settings-service.js` fornece o serviço `freehandLikeSettings`, retenção de erros de validação, cache de consultas de catálogo/janela de modelos (5 minutos em sucesso, 15 segundos em erro), registro de diretórios de log e logs ativos, e recarga a quente via `loader/volatile-update`.
 - `lib/settings-route.js` monta rotas sob o prefixo `/freehand-like-settings`; o POST clear-logs verifica mesma origem via `Sec-Fetch-Site` e `Origin`/`Host`.
 - `client.js` carrega como módulo `window.__ModuleLoader__` e registra `settings.section`; lê/envia configuração via `ctx.configForms`; usa React ou fallback DOM nativo para renderizar barras de orçamento, cartões de substituição por modelo, avisos de validação e o diálogo de confirmação de limpeza.
@@ -226,7 +236,9 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 | Caminho | Finalidade |
 | --- | --- |
 | `cordis.patch.yml` | Linhas de plugin, tabelas de plugins de preset, plugins exclusivos de PTC, configuração base |
+| `lib/index.js` | Entrada da linha UI `freehand-like-settings` e desativação automática do formulário |
 | `lib/preset.js` | Registro de presets nativo/PTC e leitura de configurações |
+| `lib/preset-agents.js` | Pertencimento ao scope do preset e auxiliar de agentes vivos |
 | `lib/prompt.js` | Resolução da persona minimal oficial e filtragem do prompt do sistema |
 | `lib/gate.js` | Allowlist de ferramentas e atualização de `tools.restrict` |
 | `lib/shell-registry.js` | Observa nomes reais de ferramentas shell/terminals registradas |
@@ -237,7 +249,12 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 | `lib/meter.js` | Injeção do medidor de tokens e tratamento tardio de runtime-context |
 | `lib/output-log.js` | Logs completos de saída de ferramentas e avisos de resultado |
 | `lib/log-cleanup.js` | Varredura de logs, omissão de arquivos ativos e limpeza |
-| `lib/compaction.js` | Interruptor de compactação automática e adaptação do motor oficial |
+| `lib/compaction.js` | Motor de compactação, interruptor automático e chamada de resumo |
+| `lib/compaction-config.js` | Resolve parâmetros de compactação a partir da janela/reserva de saída do modelo |
+| `lib/compaction-messages.js` | Reconstrução da entrada de resumo e remoção de reasoning |
+| `lib/compaction-prompt.js` | Instrução de compactação e enquadramento `<session-history>` |
+| `lib/compaction-transaction.js` | Seleção, bloqueio, commit/rollback da transação e flush |
+| `lib/settings-schema.js` | Esquema Schemastery do formulário de configuração |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Validação de configurações, serviço e rotas HTTP |
 | `client.js` | Página de configurações web |
 | `locale/` | Metadados e textos da página de configurações em 8 idiomas |

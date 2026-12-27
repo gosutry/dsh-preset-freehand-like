@@ -48,12 +48,12 @@ Hinweise:
 - Standardmäßig wird das Persona-Präfix aus dem offiziellen DSH-Minimal-Preset gelesen (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` oder `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Kann über `prompt.basePrompt` mit festem Text überschrieben werden.
 - Deaktiviert die standardmäßige Injektion des runtime-context-Systemabschnitts des Hosts.
-- Beim Zusammenbau des System-Prompts bleiben nur erhalten: Persona-Präfix (einmal), `tools:sdk` (PTC-Werkzeugsignaturen), `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und `mcp:<server>:tools` (bedarfsgesteuerte MCP-Hinweise). Zusätzliche System-Prompt-Abschnitte anderer Plugins werden verworfen.
+- Beim Zusammenbau des System-Prompts bleiben nur erhalten: Persona-Präfix (einmal), `behavior:progress-updates` (wenn der Host dieses Plugin bereitstellt), `tools:sdk` (PTC-Werkzeugsignaturen), `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und `mcp:<server>:tools` (bedarfsgesteuerte MCP-Hinweise). Zusätzliche von anderen Plugins injizierte System-Prompt-Abschnitte werden verworfen, einschließlich eigenständiger Guidance-Abschnitte wie `tool:bash` und `tool:jobs` der Host-Werkzeuge.
 
 ### Werkzeugvertrag `<tool-contract>`
 
-- Nativer Modus: In modellsichtbaren Werkzeugdefinitionen werden die oberste `description` und `description`-Annotationen in Parametern entfernt; Typen, `required`, `enum`, `const`, `default` und `examples` bleiben erhalten. Werkzeug- und Parameterbeschreibungen liefert stattdessen eine `<tool-contract>`-Benutzernachricht.
-- PTC-Modus: `tools:sdk` enthält nur die offizielle feste Einleitung und kompakte `declare const tools`-Typsignaturen; die `description` von `run_code` und seine Parameterbeschreibungen sind leer; Werkzeugbeschreibungen, Parameterbeschreibungen, Standardwerte und Beispiele stehen in der `<tool-contract>`-Nachricht.
+- Nativer Modus: In modellsichtbaren Werkzeugdefinitionen werden die oberste `description` und `description`-Annotationen in Parametern entfernt; Typen, `required`, `enum`, `const`, `default` und `examples` bleiben erhalten. Werkzeug- und Parameterbeschreibungen liefert stattdessen eine `<tool-contract>`-Benutzernachricht; diese Nachricht dupliziert `default`/`examples` nicht.
+- PTC-Modus: `tools:sdk` enthält nur die offizielle feste Einleitung und kompakte `declare const tools`-Typsignaturen (die offiziellen Deklarationen `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` werden nicht übernommen; die Laufzeit hängt nicht von diesen Typen ab); die `description` von `run_code` und seine Parameterbeschreibungen sind leer; Werkzeugbeschreibungen, Parameterbeschreibungen, Standardwerte und Beispiele stehen in der `<tool-contract>`-Nachricht.
 - Ändert sich die Werkzeugmenge, wird die Vertragsnachricht mit Ersetzungshinweis neu veröffentlicht; werden Werkzeuge entfernt, wird ein Ungültigkeitshinweis veröffentlicht; blendet die Komprimierung die alte Vertragsnachricht aus, wird sie im nächsten Schritt aus dem aktuellen Werkzeug-Snapshot neu aufgebaut.
 - Vertragsinhalte werden per SHA-256-Digest dedupliziert; unveränderte Inhalte werden nicht erneut injiziert.
 
@@ -78,7 +78,7 @@ Pro Runde wird bei Auslösung durch eine Benutzernachricht, einen Zeitkontext od
 - Jeder verwaltete Agent ruft im Pre-Step verfügbare Skills ab; nur bei Änderung der Skill-Liste wird ein `<system-reminder>`-Katalog injiziert oder aktualisiert. Einträge haben das Format `- Name: Beschreibung (Ort)`, Beschreibungen werden standardmäßig auf 500 Zeichen gekürzt.
 - Der native Modus behält nur Skills in Dateisystemverzeichnissen (Skills in `.asar`-Archiven werden ausgeschlossen); der PTC-Modus behält alle modellaufrufbaren Skills.
 - `/skill-name` in Benutzernachrichten (Kleinbuchstaben, Ziffern, Bindestriche) wird in die vollständige Skill-Anweisung expandiert; der Skill muss benutzeraufrufbar sein, gleicher Name und gleiche Form werden nur einmal expandiert.
-- Im PTC-Modus lädt `tools.skill({ name })` den vollständigen Skill-Text bedarfsgesteuert; der native Modus stellt das `skill`-Werkzeug nicht bereit, der Katalog nennt den `SKILL.md`-Pfad.
+- Im PTC-Modus lädt `tools.skill({ name })` den vollständigen Skill-Text bedarfsgesteuert; der native Modus stellt das `skill`-Werkzeug nicht bereit, der Katalog nennt den `SKILL.md`-Pfad, den das Modell mit der Shell liest.
 
 ### Vollständige Ausgabeprotokolle
 
@@ -105,6 +105,8 @@ Standardverzeichnis: `$DSH_HOME/freehand-like/logs` (oder `~/.dsh/freehand-like/
 Die Einstellungsseite wird im Einstellungsbereich als **Freehand-ähnlicher Modus** mit Reihenfolge 60 registriert. Das Deaktivieren der UI-Zeile blendet nur die Seite aus; gespeicherte Einstellungen und das Preset selbst bleiben unberührt.
 
 - **Automatische Komprimierung**: standardmäßig aus. Im ausgeschalteten Zustand finden keine automatische Druckkomprimierung, Modellwechsel-Komprimierung oder Überlaufwiederherstellung statt; manuelles `/compact` funktioniert weiterhin.
+- **Standardparameter**: Auslöseanteil 100 %, Sicherheitsreserve `max(0, Fenster − 2×Ausgabereserve)`, Zusammenfassungslimit gleich der Ausgabereserve, Aufbewahrung 0, Wiederholungen bei unzureichender Komprimierung und Überlaufwiederherstellung jeweils 1.
+- **Ausgabereserve O**: bevorzugt `maxTokens` aus dem Request-Header, sonst das Modell-`defaultMaxTokens`; fehlt O oder ist es 0, fällt die Engine auf `floor(Fenster / 3)` zurück und verlangt `0 < O < Fenster`.
 - **Auslöser und Aufbewahrung**: Auslöseanteil (%), Sicherheitsreserve (Tokens), wörtlicher Aufbewahrungsanteil (%) oder feste Aufbewahrung (Tokens), Zusammenfassungslimit (Tokens).
 - **Zusammenfassung und Wiederholungen**: Zusammenfassungsmodell (Provider/Modell als Paar), Wiederholungen bei unzureichender Komprimierung, Wiederholungen zur echten Überlaufwiederherstellung.
 - **Modellüberschreibungen**: eine Komprimierungs-Schemakarte pro Modell; hinzufügen, bearbeiten, entfernen; leere Felder erben globale Werte.
@@ -112,7 +114,7 @@ Die Einstellungsseite wird im Einstellungsbereich als **Freehand-ähnlicher Modu
   - Nachrichtenbudget = Kontextfenster − maximale Modellausgabe
   - Druckbudget = Nachrichtenbudget − Sicherheitsreserve
   - Tatsächlicher Auslösepunkt = `min(floor(Fenster × Auslöseanteil), Druckbudget)`
-  - Wörtliche Aufbewahrung = feste Tokens oder `floor(Nachrichtenbudget × Aufbewahrungsanteil)`
+  - Wörtliche Aufbewahrung = feste Tokens oder `floor(tatsächlicher Auslösepunkt × Aufbewahrungsanteil)`
   - Warnung, wenn die wörtliche Aufbewahrung nicht kleiner als der tatsächliche Auslösepunkt ist.
 - **Speicherverhalten**: Nur explizit ausgefüllte Felder werden in die Konfiguration geschrieben; leere Felder werden per `unset` gelöscht und erben Standardwerte; vor dem Speichern werden Eingaben und Eindeutigkeit der Modellüberschreibungen validiert; bei Konfigurationsrevisionskonflikt wird das Speichern abgelehnt und eine Wiederholung empfohlen.
 - **Standard wiederherstellen / Änderungen verwerfen / Einstellungen speichern**: alle Überschreibungen löschen, zum letzten gespeicherten Snapshot zurückkehren bzw. Formularänderungen übermitteln.
@@ -122,7 +124,7 @@ Backend-APIs der Einstellungsseite:
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | Liefert Modellkatalog, Standardmodell, Protokollstatistik, offizielle Komprimierungs-Standardwerte und Fehler |
+| `GET` | `/freehand-like-settings/state` | Liefert Modellkatalog, Standardmodell, Protokollstatistik, für das Standardmodell berechnete Komprimierungs-Standardwerte und Fehler |
 | `GET` | `/freehand-like-settings/model-info?provider=&model=` | Fragt Kontextfenster und standardmäßige maximale Ausgabe eines Modells ab |
 | `POST` | `/freehand-like-settings/clear-logs` | Löscht Protokolle bei Same-Origin-Anfragen und liefert aktualisierte Statistiken |
 
@@ -144,6 +146,8 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | `output-log.enabled` | `true` | Ob vollständige Ausgabeprotokolle geschrieben werden |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Protokollwurzel; relative Pfade werden relativ zum Paketwurzelverzeichnis aufgelöst |
 
+`freehand-like-settings`-Komprimierungsfelder (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) werden von der Einstellungsseite geschrieben und stehen nicht in der festen Standardwerttabelle oben; `auto` ist standardmäßig `false`.
+
 ## Kompatibilität und Einschränkungen
 
 - Erfordert DSH `>=0.3.0-rc.2 <1.0.0-0`.
@@ -155,6 +159,12 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 - Ausgabeprotokolle belegen weiter Speicherplatz; manuell auf der Einstellungsseite bereinigen; aktive Protokolle können nicht gelöscht werden.
 - Ist `prompt.basePrompt` gleich `null`, hängt das Plugin vom offiziellen Minimal-Preset ab; fehlen dem Host `@deepseek-ai/dsh-web-app` oder `@deepseek-ai/dsh-sdk-preset` und ist `basePrompt` nicht explizit gesetzt, schlägt das Laden des Plugins fehl.
 - Der PTC-Modus hängt von der Eintragsstruktur des offiziellen `PtcToolRegistry` ab; ändert sich die Upstream-Struktur, schlägt das Plugin bei der Aktivierung fehl, statt still zu degradieren.
+- Die Prompt-Whitelist filtert eigenständige Guidance-Abschnitte der Host-Werkzeuge (`tool:bash`, `tool:jobs` usw.); Werkzeugbeschreibungen stammen weiterhin aus kompakten Definitionen und `<tool-contract>`, die zugehörigen Verhaltenshinweise gelangen jedoch nicht in den System-Prompt.
+- Die Budgetvorschau verwendet direkt das `defaultMaxTokens` des Modells; die Engine fällt bei fehlendem oder 0-Wert auf `floor(Fenster / 3)` zurück, daher können die angezeigten Auslösepunkte abweichen.
+- Die Einstellungsseite sendet über das Schemastery-Schema, und die Plugin-Laufzeit validiert strenger nach; schreibt ein manueller Patch eine ungültige Kombination, meldet `/state` die Laufzeit-`validationError` nicht, sodass die Seite „gespeichert“ anzeigen kann, während die Engine die alte Konfiguration beibehält.
+- Schlägt eine Gate-Aktualisierung bei `tools/change` fehl, wird die alte Einschränkung zuerst freigegeben und nur eine Warnung protokolliert; verursacht der Host oder ein benutzerdefiniertes Plugin den Fehler, kann der Agent vorübergehend nicht durch die Allowlist eingeschränkt sein.
+- Nach einem Reload des `jobs`-Dienstes wird `disposed` in der Output-Log-Closure nicht zurückgesetzt; spätere Protokolle können ausbleiben. Plugin neu laden oder Host neu starten, um die Protokollierung wiederherzustellen.
+- Vollständige Ausgabeprotokolle zeichnen Befehle und Rohausgaben auf und können sensible Informationen enthalten; sie sind nur durch Dateirechte `0600` geschützt und müssen auf der Einstellungsseite manuell bereinigt werden.
 
 ## Technische Implementierung
 
@@ -174,7 +184,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 
 - `lib/prompt.js` lokalisiert und parst das offizielle Minimal-Preset-YAML über `createRequire` / `import.meta.resolve` und extrahiert `persona.config.prefix`.
 - Ruft `systemPrompt.suppressRuntimeContext()` auf, um den runtime-context-Systemabschnitt des Hosts zu deaktivieren.
-- Filtert bei `system-prompt/assemble` mit Prepending-Priorität Abschnitte und behält nur `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und Abschnitte passend zu `^mcp:.+:tools$`; hält genau ein Persona-Präfix und erzwingt den aufgelösten Text.
+- Filtert bei `system-prompt/assemble` mit Prepending-Priorität Abschnitte und behält nur `deployment:persona-prefix`, `behavior:progress-updates`, `tools:sdk`, `ui:deliverable-file-references` (nur PTC, Sätze mit present entfernt) und Abschnitte passend zu `^mcp:.+:tools$`; hält genau ein Persona-Präfix und erzwingt den aufgelösten Text.
 
 ### Werkzeug-Gate
 
@@ -213,9 +223,9 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 
 ### Komprimierung, Einstellungen und Internationalisierung
 
-- `lib/compaction.js` erbt vom offiziellen `BasicCompactionEngine`; der Auto-Komprimierungsschalter wird über `freehandLikeSettings.getEngineConfig().auto` gesteuert; `compactNow` ist nicht vom Auto-Schalter eingeschränkt.
-- `lib/official-compaction.js` instanziiert `BasicCompactionEngine` mit einem minimalen Stub-Kontext, damit das offizielle Schema Standardwerte selbst auflöst und keine lokal duplizierte, veraltungsanfällige Voreinstellung entsteht.
-- `lib/settings.js` führt strikte Feldvalidierung, paarweise Zusammenfassungsmodell-Validierung und Eindeutigkeitsprüfung von Modellüberschreibungen durch und lässt den offiziellen Engine die vollständige `engineConfig` auflösen; `auto` wird bei fehlender Angabe auf `false` gezwungen.
+- `lib/compaction.js` erbt vom offiziellen `BasicCompactionEngine`, registriert die automatischen Listener mit `super(ctx, { auto: true })` und liest `auto` danach über `refreshEngineConfig()` aus den Einstellungen; der Auto-Komprimierungsschalter wird über `freehandLikeSettings.getEngineConfig().auto` gesteuert; `compactNow` ist nicht vom Auto-Schalter eingeschränkt.
+- `lib/compaction-config.js` berechnet Standardauslöser, Sicherheitsreserve, Zusammenfassungslimit und Aufbewahrung pro Zielmodellfenster/-Ausgabereserve und mischt globale/modellspezifische Überschreibungen; `lib/compaction-prompt.js`, `lib/compaction-messages.js` und `lib/compaction-transaction.js` übernehmen Komprimierungsanweisung, Zusammenfassungseingabe und Transaktion.
+- `lib/settings.js` führt strikte Feldvalidierung, paarweise Zusammenfassungsmodell-Validierung und Eindeutigkeitsprüfung von Modellüberschreibungen durch und liefert `overrides` und `engineConfig`; `auto` wird bei fehlender Angabe auf `false` gezwungen. Das Plugin nutzt nicht die offiziellen Standardwerte des Host-`BasicCompactionEngine` zur Auflösung der Komprimierungsparameter.
 - `lib/settings-service.js` stellt den `freehandLikeSettings`-Dienst bereit, behält Validierungsfehler, cached Modellkatalog-/Fensterabfragen (5 Minuten bei Erfolg, 15 Sekunden bei Fehler), registriert Protokollverzeichnisse und aktive Protokolle und unterstützt `loader/volatile-update`-Hot-Reload.
 - `lib/settings-route.js` mountet Routen unter `/freehand-like-settings`; POST clear-logs prüft `Sec-Fetch-Site` sowie `Origin`/`Host` auf Same-Origin.
 - `client.js` wird als `window.__ModuleLoader__`-Modul geladen und registriert `settings.section`; liest/schreibt Konfiguration über `ctx.configForms`; rendert Budgetbalken, Modellüberschreibungskarten, Validierungshinweise und den Bereinigungsbestätigungsdialog mit React oder nativem DOM-Fallback.
@@ -226,7 +236,9 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | Pfad | Zweck |
 | --- | --- |
 | `cordis.patch.yml` | Plugin-Zeilen, Preset-Plugin-Tabellen, PTC-spezifische Plugins, Basiskonfiguration |
+| `lib/index.js` | UI-Zeileneinstieg `freehand-like-settings` und automatisches Formular-Deaktivieren |
 | `lib/preset.js` | Native/PTC-Preset-Registrierung und Einstellungslesen |
+| `lib/preset-agents.js` | Preset-Scope-Zuordnung und Hilfsfunktionen für lebende Agenten |
 | `lib/prompt.js` | Auflösung des offiziellen Minimal-Persona und System-Prompt-Filter |
 | `lib/gate.js` | Werkzeug-Whitelist und `tools.restrict`-Aktualisierung |
 | `lib/shell-registry.js` | Beobachtet tatsächlich registrierte shell/terminals-Werkzeugnamen |
@@ -237,7 +249,12 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | `lib/meter.js` | Token-Meter-Injektion und späte runtime-context-Behandlung |
 | `lib/output-log.js` | Vollständige Werkzeug-Ausgabeprotokolle und Ergebnis-Hinweise |
 | `lib/log-cleanup.js` | Protokoll-Scan, Überspringen aktiver Dateien und Bereinigung |
-| `lib/compaction.js` | Auto-Komprimierungsschalter und Anpassung an die offizielle Engine |
+| `lib/compaction.js` | Komprimierungs-Engine, Auto-Schalter und Zusammenfassungsaufruf |
+| `lib/compaction-config.js` | Löst Komprimierungsparameter aus Modellfenster/Ausgabereserve auf |
+| `lib/compaction-messages.js` | Wiederaufbau der Zusammenfassungseingabe und Entfernen von Reasoning |
+| `lib/compaction-prompt.js` | Komprimierungsanweisung und `<session-history>`-Framing |
+| `lib/compaction-transaction.js` | Auswahl, Sperre, Transaktions-Commit/Rollback und Flush |
+| `lib/settings-schema.js` | Schemastery-Schema für das Einstellungsformular |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Einstellungsvalidierung, Dienst und HTTP-Routen |
 | `client.js` | Web-Einstellungsseite |
 | `locale/` | Metadaten und Einstellungsseitentexte für 8 Sprachen |

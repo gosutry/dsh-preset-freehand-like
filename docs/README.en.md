@@ -48,12 +48,12 @@ Notes:
 - By default, reads the persona prefix from the official DSH minimal preset (`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` or `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`).
 - Can be overridden with fixed text via the `prompt.basePrompt` config.
 - Disables the host's default runtime-context system section injection.
-- During system prompt assembly, keeps only: persona prefix (once), `tools:sdk` (PTC tool signatures), `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and `mcp:<server>:tools` (on-demand MCP guidance). Extra system prompt sections injected by other plugins are dropped.
+- During system prompt assembly, keeps only: persona prefix (once), `behavior:progress-updates` (when the host provides that plugin), `tools:sdk` (PTC tool signatures), `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and `mcp:<server>:tools` (on-demand MCP guidance). Other plugin-injected system prompt sections are dropped, including standalone guidance sections such as `tool:bash` and `tool:jobs` provided by host tools.
 
 ### Tool contract `<tool-contract>`
 
-- Native mode: in model-visible tool definitions, the top-level `description` and parameter `description` annotations are stripped; types, `required`, `enum`, `const`, `default`, and `examples` remain. Tool and parameter descriptions are provided by a `<tool-contract>` user message instead.
-- PTC mode: `tools:sdk` keeps only the official preamble and compact `declare const tools` type signatures; `run_code`'s own `description` and parameter descriptions are empty; tool descriptions, parameter descriptions, defaults, and examples live in the `<tool-contract>` message.
+- Native mode: in model-visible tool definitions, the top-level `description` and parameter `description` annotations are stripped; types, `required`, `enum`, `const`, `default`, and `examples` remain. Tool and parameter descriptions are provided by a `<tool-contract>` user message instead; that message does not duplicate `default`/`examples`.
+- PTC mode: `tools:sdk` keeps only the official preamble and compact `declare const tools` type signatures (official `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` declarations are not kept; the runtime does not depend on these types); `run_code`'s own `description` and parameter descriptions are empty; tool descriptions, parameter descriptions, defaults, and examples live in the `<tool-contract>` message.
 - When the tool set changes, the contract message is republished with a replacement notice; when tools are removed, a retirement notice is published; after compaction hides the old contract message, it is rebuilt from the current tool snapshot on the next step.
 - Contract content is deduplicated by SHA-256 digest; it is not injected again when unchanged.
 
@@ -78,7 +78,7 @@ Once per turn, when triggered by a user message, time context, or runtime contex
 - Each managed agent fetches available skills at pre-step; only when the skill list changes is a `<system-reminder>` catalog injected or updated, with entries formatted as `- name: description (location)` and descriptions truncated to 500 characters by default.
 - Native mode keeps only skills in filesystem directories (excluding skills inside `.asar` archives); PTC mode keeps all model-invocable skills.
 - `/skill-name` in user messages (lowercase letters, digits, hyphens) expands to the skill's full instructions; the skill must be user-invocable, and the same name and form are expanded only once.
-- In PTC mode, `tools.skill({ name })` loads the full skill text on demand; native mode does not expose the `skill` tool, and the catalog gives the `SKILL.md` path.
+- In PTC mode, `tools.skill({ name })` loads the full skill text on demand; native mode does not expose the `skill` tool, and the catalog gives the `SKILL.md` path, which the model reads with the shell.
 
 ### Full output logs
 
@@ -105,6 +105,8 @@ Default directory: `$DSH_HOME/freehand-like/logs` (or `~/.dsh/freehand-like/logs
 The settings page is registered in the settings area as **Freehand-like mode**, order 60. Disabling the settings page UI row only hides the page; it does not affect saved settings or the preset itself.
 
 - **Auto compaction**: off by default. When off, no automatic pressure compaction, model-switch compaction, or overflow recovery is performed; manual `/compact` always works.
+- **Default parameters**: trigger ratio 100%, safety headroom `max(0, window − 2×output reserve)`, summary output cap equal to the output reserve, retention 0, and 1 each for under-compaction retries and overflow recovery.
+- **Output reserve O**: prefer the request header's `maxTokens`, otherwise the model `defaultMaxTokens`; when O is missing or 0 the engine falls back to `floor(window / 3)` and requires `0 < O < window`.
 - **Trigger and retention**: trigger ratio (%), safety headroom (tokens), verbatim retention ratio (%) or fixed retention (tokens), summary output limit (tokens).
 - **Summary and retries**: summary model (provider/model selected as a pair), under-compaction retry count, and overflow recovery count.
 - **Per-model overrides**: one compaction scheme card per model; add, edit, or remove; blank fields inherit global values.
@@ -112,7 +114,7 @@ The settings page is registered in the settings area as **Freehand-like mode**, 
   - Message budget = context window − model max output
   - Pressure budget = message budget − safety headroom
   - Actual trigger point = `min(floor(window × trigger ratio), pressure budget)`
-  - Verbatim retention is fixed tokens or `floor(message budget × retention ratio)`
+  - Verbatim retention is fixed tokens or `floor(actual trigger point × retention ratio)`
   - Warns when verbatim retention is not less than the actual trigger point.
 - **Save behavior**: only explicitly filled fields are written to config; empty fields use `unset` to clear overrides and inherit defaults; inputs and model override uniqueness are validated before saving; a config revision conflict rejects the save and prompts a retry.
 - **Reset to defaults / Discard changes / Save settings**: clear all overrides, return to the last saved snapshot, and submit form changes respectively.
@@ -122,7 +124,7 @@ Settings page backend APIs:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | Returns model catalog, default model, log stats, official compaction defaults, and errors |
+| `GET` | `/freehand-like-settings/state` | Returns model catalog, default model, log stats, compaction defaults computed for the default model, and errors |
 | `GET` | `/freehand-like-settings/model-info?provider=&model=` | Queries a model's context window and default max output |
 | `POST` | `/freehand-like-settings/clear-logs` | Clears logs on same-origin requests and returns updated stats |
 
@@ -144,6 +146,8 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | `output-log.enabled` | `true` | Whether to write full output logs |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Log root; relative paths resolve against the package root |
 
+`freehand-like-settings` compaction fields (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) are written by the settings page and are not listed in the fixed defaults table above; `auto` defaults to `false`.
+
 ## Compatibility and limitations
 
 - Requires DSH `>=0.3.0-rc.2 <1.0.0-0`.
@@ -155,6 +159,12 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 - Output logs keep consuming disk; clean them up manually in the settings page; active logs cannot be deleted.
 - When `prompt.basePrompt` is `null`, the plugin depends on the official minimal preset; if the host lacks `@deepseek-ai/dsh-web-app` or `@deepseek-ai/dsh-sdk-preset` and `basePrompt` is not explicitly configured, plugin loading fails.
 - PTC mode depends on the official `PtcToolRegistry` entry structure; if upstream changes it, the plugin fails at activation instead of silently degrading.
+- The prompt whitelist filters standalone guidance sections from host tools (`tool:bash`, `tool:jobs`, etc.); tool descriptions still come from compact definitions and `<tool-contract>`, but the corresponding behavior guidance does not enter the system prompt.
+- The budget preview uses the model's raw `defaultMaxTokens`; the engine falls back to `floor(window / 3)` when `defaultMaxTokens` is missing or 0, so the displayed trigger points may differ.
+- The settings page submits through the Schemastery schema and the plugin runtime revalidates with stricter rules; when a manual patch writes an invalid combination, `/state` does not report the runtime `validationError`, so the page may show saved while the engine keeps the old config.
+- On a `tools/change` gate refresh failure, the old restriction is released first and only a warning is logged; if the host or a custom plugin causes the refresh to fail, that agent may temporarily be unconstrained by the allowlist.
+- After the `jobs` service reloads, the `disposed` flag in the output-log closure is not reset, so later logging may stop; reload the plugin or restart the host to recover.
+- Full output logs record commands and raw output and may contain sensitive information; they are protected only by `0600` file permissions and must be cleaned manually from the settings page.
 
 ## Technical implementation
 
@@ -174,7 +184,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 
 - `lib/prompt.js` locates and parses the official minimal preset YAML via `createRequire` / `import.meta.resolve`, extracting `persona.config.prefix`.
 - Calls `systemPrompt.suppressRuntimeContext()` to disable the host runtime-context system section.
-- On `system-prompt/assemble` with prepend priority, filters sections to keep only `deployment:persona-prefix`, `tools:sdk`, `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and sections matching `^mcp:.+:tools$`; keeps a single persona prefix and forces it to the resolved text.
+- On `system-prompt/assemble` with prepend priority, filters sections to keep only `deployment:persona-prefix`, `behavior:progress-updates`, `tools:sdk`, `ui:deliverable-file-references` (PTC only, sentences mentioning present stripped), and sections matching `^mcp:.+:tools$`; keeps a single persona prefix and forces it to the resolved text.
 
 ### Tool gate
 
@@ -213,9 +223,9 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 
 ### Compaction, settings, and internationalization
 
-- `lib/compaction.js` extends official `BasicCompactionEngine`; the auto-compaction switch is controlled by `freehandLikeSettings.getEngineConfig().auto`; `compactNow` is not restricted by the auto switch.
-- `lib/official-compaction.js` instantiates `BasicCompactionEngine` with a minimal stub context so the official schema resolves defaults itself, avoiding a locally duplicated default that could go stale.
-- `lib/settings.js` performs strict field validation, paired summarization model validation, and model override uniqueness validation, then asks the official engine to resolve the full `engineConfig`; `auto` is forced to `false` when unset.
+- `lib/compaction.js` extends the official `BasicCompactionEngine`, registers the automatic listeners with `super(ctx, { auto: true })`, then `refreshEngineConfig()` reads `auto` from settings; the auto-compaction switch is controlled by `freehandLikeSettings.getEngineConfig().auto`; `compactNow` is not restricted by the auto switch.
+- `lib/compaction-config.js` computes default trigger, safety headroom, summary cap, and retention per target model window/output reserve and merges global/per-model overrides; `lib/compaction-prompt.js`, `lib/compaction-messages.js`, and `lib/compaction-transaction.js` handle the pruning instruction, summarization input, and compaction transaction.
+- `lib/settings.js` performs strict field validation, paired summarization model validation, and model override uniqueness validation, returning `overrides` and `engineConfig`; `auto` is forced to `false` when unset. The plugin does not use the host `BasicCompactionEngine` official defaults to resolve compaction parameters.
 - `lib/settings-service.js` provides the `freehandLikeSettings` service, validation error retention, model catalog/window query caches (5 minutes success, 15 seconds failure), log directory and active log registration, and `loader/volatile-update` hot reload.
 - `lib/settings-route.js` mounts routes under `/freehand-like-settings`; POST clear-logs checks `Sec-Fetch-Site` and `Origin`/`Host` same-origin.
 - `client.js` loads as a `window.__ModuleLoader__` module and registers `settings.section`; reads/submits config through `ctx.configForms`; uses React or native DOM fallback to render budget bars, model override cards, validation hints, and the cleanup confirmation dialog.
@@ -226,7 +236,9 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | Path | Purpose |
 | --- | --- |
 | `cordis.patch.yml` | Plugin rows, preset plugin tables, PTC-only plugins, base config |
+| `lib/index.js` | `freehand-like-settings` UI row entry and automatic form disabling |
 | `lib/preset.js` | Native/PTC preset registration and settings reading |
+| `lib/preset-agents.js` | Preset scope ownership and live agent helper |
 | `lib/prompt.js` | Official minimal persona resolution and system prompt filtering |
 | `lib/gate.js` | Tool allowlist and `tools.restrict` refresh |
 | `lib/shell-registry.js` | Observes actual registered shell/terminals tool names |
@@ -237,7 +249,12 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | `lib/meter.js` | Token meter injection and late runtime-context handling |
 | `lib/output-log.js` | Full tool output logs and result notices |
 | `lib/log-cleanup.js` | Log scanning, active file skipping, and cleanup |
-| `lib/compaction.js` | Auto-compaction switch and official engine adaptation |
+| `lib/compaction.js` | Compaction engine, auto switch, and summarization call |
+| `lib/compaction-config.js` | Resolves compaction parameters from model window/output reserve |
+| `lib/compaction-messages.js` | Summarization input reconstruction and reasoning stripping |
+| `lib/compaction-prompt.js` | Pruning instruction and `<session-history>` framing |
+| `lib/compaction-transaction.js` | Selection, lock, transaction commit/rollback, and flush |
+| `lib/settings-schema.js` | Settings form Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Settings validation, service, and HTTP routes |
 | `client.js` | Web settings page |
 | `locale/` | Metadata and settings page strings for 8 languages |

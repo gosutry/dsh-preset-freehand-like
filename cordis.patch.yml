@@ -36,6 +36,11 @@
             config:
               basePrompt: null
 
+          # 官方 0.4.0+ 的进度汇报提示：运行时提供该包才挂载，旧版本自动跳过。
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
+            disabled: !!js "(() => { try { const { createRequire } = process.getBuiltinModule('node:module'); const anchor = ctx.get('profileContext')?.installAnchor ?? process.argv[1]; createRequire(anchor).resolve('@deepseek-ai/dsh-progress-updates/package.json'); return false } catch { return true } })()"
+
           - id: freehand-like-gate
             name: dsh-preset-freehand-like/gate
             config:

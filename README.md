@@ -48,12 +48,12 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 默认读取 DSH 官方 minimal 预设中的人设前缀（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` 或 `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - 可用插件配置 `prompt.basePrompt` 覆盖为固定文本。
 - 关闭宿主默认的 runtime-context 系统段注入。
-- 系统提示词组装时只保留：人设前缀（只出现一次）、`tools:sdk`（PTC 工具签名）、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃。
+- 系统提示词组装时只保留：人设前缀（只出现一次）、`behavior:progress-updates`（宿主提供该插件时）、`tools:sdk`（PTC 工具签名）、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃，包括宿主工具自带的 `tool:bash`、`tool:jobs` 等 guidance 段。
 
 ### 工具契约 `<tool-contract>`
 
-- 原生模式：模型看到的工具定义中，顶层 `description` 和参数里的 `description` 注解被剥掉；类型、`required`、`enum`、`const`、`default`、`examples` 保留。工具与参数说明改由一条 `<tool-contract>` 用户消息提供。
-- PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名；`run_code` 自身的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例放在 `<tool-contract>` 消息里。
+- 原生模式：模型看到的工具定义中，顶层 `description` 和参数里的 `description` 注解被剥掉；类型、`required`、`enum`、`const`、`default`、`examples` 保留。工具与参数说明改由一条 `<tool-contract>` 用户消息提供；该消息不重复注入 `default`/`examples`。
+- PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名（不保留官方 `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` 等声明，运行时不依赖这些类型）；`run_code` 自身的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例放在 `<tool-contract>` 消息里。
 - 工具集合变化时，契约消息会带替换说明重新发布；工具被移除时发布失效说明；压缩把旧契约消息遮蔽后，下一步按当前工具快照重新建立。
 - 契约内容用 SHA-256 摘要去重，内容未变时不重复注入。
 
@@ -78,7 +78,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 每个受管 agent 在 pre-step 阶段获取可用技能；技能列表变化时才注入或更新一条 `<system-reminder>` 目录，条目格式为 `- 名称: 描述 (位置)`，描述默认截断到 500 字符。
 - 原生模式只保留文件系统目录中的技能（排除 `.asar` 归档内的技能）；PTC 模式保留所有模型可调用的技能。
 - 用户消息中的 `/skill-name`（小写字母、数字、连字符）会展开为对应技能的完整说明；要求技能可被用户调用，同名同形式只展开一次。
-- PTC 模式可通过 `tools.skill({ name })` 按需加载技能全文；原生模式不暴露 `skill` 工具，目录会给出 `SKILL.md` 路径。
+- PTC 模式可通过 `tools.skill({ name })` 按需加载技能全文；原生模式不暴露 `skill` 工具，目录会给出 `SKILL.md` 路径，通过 shell 读取。
 
 ### 完整输出日志
 
@@ -105,6 +105,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 设置页注册在设置区，名称 **仿 Freehand 模式**，顺序 60。关闭设置页 UI 行只会隐藏页面，不影响已保存的设置和预设本身。
 
 - **自动压缩**：默认关闭。关闭后不做自动压力压缩、模型切换压缩与超限补救；手动 `/compact` 始终可用。
+- **默认参数**：触发比例 100%，安全余量 `max(0, 窗口 − 2×输出预留)`，摘要输出上限等于输出预留，保留 0，未压到位重试与超限恢复各 1 次。
+- **输出预留 O**：优先取请求头的 `maxTokens`，否则取模型 `defaultMaxTokens`；引擎在 O 缺失或为 0 时回退 `floor(窗口 / 3)`，并要求 `0 < O < 窗口`。
 - **触发与保留**：触发比例（%）、安全余量（tokens）、原文保留比例（%）或固定保留（tokens）、摘要输出上限（tokens）。
 - **摘要与重试**：摘要模型（provider/model 成对选择）、未压到位重试次数、真正超限恢复次数。
 - **按模型自定义**：每个模型一张压缩方案卡，可添加、编辑、移除；未填写的字段继承全局值。
@@ -112,7 +114,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
   - 消息预算 = 上下文窗口 − 模型最大输出
   - 压力预算 = 消息预算 − 安全余量
   - 实际触发点 = `min(floor(窗口 × 触发比例), 压力预算)`
-  - 原文保留为固定 token 或 `floor(消息预算 × 保留比例)`
+  - 原文保留为固定 token 或 `floor(实际触发点 × 保留比例)`
   - 原文保留不小于实际触发点时显示警告。
 - **保存行为**：只把显式填写的字段写入配置，空字段以 `unset` 清除覆盖并继承默认值；保存前校验输入和模型覆盖唯一性；配置版本冲突时拒绝保存并提示重试。
 - **恢复默认 / 放弃修改 / 保存设置**：分别清空全部覆盖、回到最近一次已保存快照、提交表单修改。
@@ -122,7 +124,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| `GET` | `/freehand-like-settings/state` | 返回模型目录、默认模型、日志统计、官方压缩默认值和错误信息 |
+| `GET` | `/freehand-like-settings/state` | 返回模型目录、默认模型、日志统计、按默认模型计算的压缩默认值和错误信息 |
 | `GET` | `/freehand-like-settings/model-info?provider=&model=` | 查询模型上下文窗口与默认最大输出 |
 | `POST` | `/freehand-like-settings/clear-logs` | 同源清理日志并返回最新统计 |
 
@@ -144,6 +146,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `output-log.enabled` | `true` | 是否写完整输出日志 |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | 日志根目录；相对路径按包根目录解析 |
 
+`freehand-like-settings` 行的压缩字段（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）由设置页写入，不列在上表固定默认值中；`auto` 默认 `false`。
+
 ## 兼容与限制
 
 - 适用 DSH `>=0.3.0-rc.2 <1.0.0-0`。
@@ -155,6 +159,12 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 输出日志会持续占用磁盘，需在设置页手动清理；活动日志无法删除。
 - `prompt.basePrompt` 为 `null` 时依赖官方 minimal 预设；如果宿主没有 `@deepseek-ai/dsh-web-app` 或 `@deepseek-ai/dsh-sdk-preset`，且未显式配置 `basePrompt`，插件会加载失败。
 - PTC 模式依赖官方 `PtcToolRegistry` 的入口结构；上游结构变化时，插件会在激活阶段直接报错，而不是静默降级。
+- 提示词白名单会过滤宿主工具独立的 guidance 段（`tool:bash`、`tool:jobs` 等）；工具自身描述仍由紧凑定义和 `<tool-contract>` 提供，但对应行为提示不会进入系统提示词。
+- 预算预览直接使用模型返回的 `defaultMaxTokens`；引擎在 `defaultMaxTokens` 缺失或为 0 时回退 `floor(窗口 / 3)`，两者可能显示不同触发点。
+- 设置页按 Schemastery schema 提交，插件运行时会再按更严格规则校验；手工 patch 写出不合法组合时，`/state` 不回报运行时的 `validationError`，页面可能显示已保存而引擎沿用旧配置。
+- 门禁在 `tools/change` 刷新失败时会先释放旧限制并只记录警告；若宿主或自定义插件导致刷新失败，该 agent 可能暂时不受白名单约束。
+- `jobs` 服务重载后，输出日志闭包中的 `disposed` 不会复位，后续日志可能停止记录；重载插件或重启宿主可恢复。
+- 完整输出日志会记录命令和原始输出，可能包含敏感信息；仅按文件权限 `0600` 保护，需在设置页手动清理。
 
 ## 技术实现
 
@@ -174,7 +184,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - `lib/prompt.js` 通过 `createRequire` / `import.meta.resolve` 定位并解析官方 minimal 预设 YAML，提取 `persona.config.prefix`。
 - 调用 `systemPrompt.suppressRuntimeContext()` 关闭宿主 runtime-context 系统段。
-- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`tools:sdk`、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
+- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
 
 ### 工具门禁
 
@@ -213,9 +223,9 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 ### 压缩、设置与国际化
 
-- `lib/compaction.js` 继承官方 `BasicCompactionEngine`；自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制；`compactNow` 不受自动开关限制。
-- `lib/official-compaction.js` 用最小 stub 上下文实例化 `BasicCompactionEngine`，让官方 schema 自行解析默认值，避免在本插件复制一份容易过期的默认配置。
-- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，并交给官方引擎解析出完整 `engineConfig`；`auto` 未填写时强制为 `false`。
+- `lib/compaction.js` 继承官方 `BasicCompactionEngine`，用 `super(ctx, { auto: true })` 注册自动监听，再由 `refreshEngineConfig()` 按设置读取 `auto`；自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制；`compactNow` 不受自动开关限制。
+- `lib/compaction-config.js` 负责按目标模型窗口和输出预留计算默认触发点、安全余量、摘要上限与保留量，并合并全局/按模型覆盖；`lib/compaction-prompt.js`、`lib/compaction-messages.js`、`lib/compaction-transaction.js` 分别负责裁剪指令、摘要输入和压缩事务。
+- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时强制为 `false`。插件不使用宿主 `BasicCompactionEngine` 的官方默认值解析压缩参数。
 - `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
 - `lib/settings-route.js` 挂载 `/freehand-like-settings` 前缀路由；POST 清理日志检查 `Sec-Fetch-Site` 与 `Origin`/`Host` 同源。
 - `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，使用 React 或原生 DOM 回退渲染预算条、模型覆盖卡、校验提示和清理确认框。
@@ -226,7 +236,9 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | 路径 | 作用 |
 | --- | --- |
 | `cordis.patch.yml` | 插件行、预设插件表、PTC 专属插件、基础配置 |
+| `lib/index.js` | `freehand-like-settings` UI 行入口与自动表单禁用 |
 | `lib/preset.js` | 原生/PTC 预设注册与设置读取 |
+| `lib/preset-agents.js` | preset scope 归属与存活 agent 辅助 |
 | `lib/prompt.js` | 官方 minimal 人设解析与系统提示词过滤 |
 | `lib/gate.js` | 工具白名单与 `tools.restrict` 刷新 |
 | `lib/shell-registry.js` | 观察 shell/terminals 工具实际注册名 |
@@ -237,7 +249,12 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `lib/meter.js` | token 水位注入与晚到 runtime-context 处理 |
 | `lib/output-log.js` | 完整工具输出日志与结果提示 |
 | `lib/log-cleanup.js` | 日志扫描、活动文件跳过与清理 |
-| `lib/compaction.js` | 自动压缩开关与官方压缩引擎适配 |
+| `lib/compaction.js` | 压缩引擎、自动开关与摘要调用 |
+| `lib/compaction-config.js` | 按模型窗口/输出预留解析压缩参数 |
+| `lib/compaction-messages.js` | 摘要输入重建与 reasoning 剥离 |
+| `lib/compaction-prompt.js` | 裁剪指令与 `<session-history>` framing |
+| `lib/compaction-transaction.js` | 选区、锁、事务提交/回滚与 flush |
+| `lib/settings-schema.js` | 设置表单 Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 设置校验、服务与 HTTP 路由 |
 | `client.js` | Web 设置页 |
 | `locale/` | 8 种语言元数据与设置页文案 |
