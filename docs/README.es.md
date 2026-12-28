@@ -7,7 +7,7 @@ Plugin de preset de agente mínimo para DeepSeek Harness (DSH). Al activarlo, la
 - **Modo Freehand-like** (`freehand-like`): usa directamente el shell de la plataforma, los trabajos en segundo plano y `read_image`.
 - **Modo Freehand-like PTC** (`freehand-like-ptc`): expone solo `run_code` y llama a las mismas capacidades dentro de programas.
 
-Ambos presets incluyen un prompt de sistema controlado, catálogo de skills, medidor de tokens, registros completos de salida de herramientas, una página de configuración de compactación y limpieza de registros.
+Ambos presets incluyen un prompt de sistema controlado, catálogo de skills, medidor de tokens, registros completos de salida de herramientas, compactación por poda de contexto (CONTEXT PRUNING), una página de configuración de compactación y limpieza de registros.
 
 Requiere DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
@@ -100,16 +100,27 @@ Directorio predeterminado: `$DSH_HOME/freehand-like/logs` (o `~/.dsh/freehand-li
   - Incompleto y sin archivo spill: `[freehand-like output log (incomplete; no spill file): <path>]`
 - Los archivos de registro se crean con permisos `0600`; los archivos activos en escritura se omiten durante la limpieza.
 
+### Compactación por poda de contexto (CONTEXT PRUNING)
+
+La compactación ya no genera un resumen de traspaso. En su lugar, el modelo devuelve un plan de retención: la lista de elementos seleccionables muestra solo nombres de tipo entre corchetes (sin texto del mensaje), y el modelo solo devuelve los ids que se conservan y resúmenes opcionales de Tool; el plugin restaura el historial a partir del contenido original de esos ids (los mensajes User/Tool conservan sus bloques de contenido originales, los mensajes Assistant conservan solo su texto; los turnos de asistente con solo llamadas a herramientas se emparejan automáticamente y, si no tienen texto, se inserta un `<|Assistant|>` vacío) y reemplaza el rango original.
+
+- **Rango**: comienza en el primer mensaje que no es de sistema y termina antes de la cola reciente conservada; el mensaje de sistema inicial nunca entra en el rango, el rango no parte una pareja llamada a herramienta/resultado y conserva al menos el mensaje más reciente.
+- **Entrada**: el mensaje de sistema al inicio de la sesión, las definiciones de herramientas de la petición actual y los mensajes originales del rango seleccionado, seguidos de una instrucción de poda.
+- **Instrucción de poda**: envuelta en `<context-pruning-task>`, declara mantenimiento del sistema, no un mensaje del usuario, datos de solo lectura y que no se responda/continúe/llame herramientas; enumera los ids y nombres de tipo de los elementos seleccionables (`[Text]`, `[File]`, `[Image]`, `[Tool]`, `[Result]`, `[Assistant]`; bloques nuevos `[<type>]`; sin texto ni vista previa; los turnos de asistente con solo llamadas a herramientas no se numeran aparte) y pide al modelo solo un plan JSON `{"retain":[{"id":1},{"id":5,"summary":"..."}]}`; los ids suben sin duplicados, lo no listado se elimina y `summary` solo se permite en elementos Tool.
+- **Reemplazo**: el modelo solo devuelve el plan JSON; el plugin ensambla el historial conservado en el orden original: los mensajes User/Tool conservan sus bloques de contenido originales, los mensajes Assistant solo sus bloques de texto originales (si no hay texto, queda un marcador `<|Assistant|>` vacío), y un resumen Tool solo reemplaza el texto de ese elemento Tool; los nombres de tipo nunca entran en el historial final. Se usa un solo salto de línea dentro de un mensaje y una línea en blanco entre cambios de rol, se envuelve con etiquetas `<session-history>` desnudas y se reemplaza el rango original por un mensaje de usuario. Las líneas independientes de marcador de rol o etiqueta `<session-history>` dentro del texto conservado se escapan con una barra invertida para que no se confundan con límites reales.
+- **Validación del plan**: el plugin valida el plan JSON: `retain` no está vacío, los `id` existen en la lista seleccionable y aumentan sin duplicados, y `summary` solo se permite en elementos Tool; el historial conservado se ensambla en el orden original. Un plan inválido se reintenta con retroalimentación dentro de esta misma compactación, hasta `planRetries` veces; agotado el límite, la compactación falla, no se escribe ningún reemplazo y se conserva el historial original.
+- **Disparadores**: la compactación automática se ejecuta cuando el contexto estimado alcanza el punto de disparo (presión) o desborda de verdad; si el host ofrece un podador de resultados de herramientas, primero se podan los resultados antiguos y se vuelve a medir. El `/compact` manual compacta todo el historial compactable actual.
+
 ### Compactación y página de configuración
 
 La página de configuración se registra en el área de configuración como **Modo Freehand-like**, orden 60. Desactivar la fila de UI de la página solo oculta la página; no afecta a la configuración guardada ni al preset.
 
-- **Compactación automática**: desactivada por defecto. Cuando está desactivada, no se realiza compactación automática por presión, por cambio de modelo ni recuperación por desbordamiento; `/compact` manual siempre funciona.
-- **Parámetros predeterminados**: proporción de disparo 100 %, margen de seguridad `max(0, ventana − 2×reserva de salida)`, límite de salida del resumen igual a la reserva de salida, retención 0 y 1 tanto para reintentos de compactación insuficiente como para recuperación de desbordamiento.
+- **Compactación automática**: activada por defecto. Cuando está desactivada, no se realiza compactación automática por presión ni recuperación por desbordamiento; `/compact` manual siempre funciona.
+- **Parámetros predeterminados**: proporción de disparo 100 %, margen de seguridad `max(0, ventana − 2×reserva de salida)`, retención 0 y 1 para reintentos por resultado demasiado grande, por desbordamiento de la solicitud de compactación y del plan de compactación; si el límite de salida del resumen no se indica explícitamente, se usa primero el margen de seguridad indicado explícitamente en el mismo nivel o a nivel global; solo si tampoco existe se usa la reserva de salida del modelo de la sesión actual (o la salida máxima predeterminada del modelo de resumen si se configura uno aparte).
 - **Reserva de salida O**: prioriza `maxTokens` de la cabecera de la solicitud; si no existe, el `defaultMaxTokens` del modelo; si O falta o es 0, el motor usa `floor(ventana / 3)` y exige `0 < O < ventana`.
 - **Disparador y retención**: proporción de disparo (%), margen de seguridad (tokens), proporción de retención literal (%) o retención fija (tokens), límite de salida del resumen (tokens).
-- **Resumen y reintentos**: modelo de resumen (provider/model elegidos en pareja), reintentos por compactación insuficiente, reintentos de recuperación por desbordamiento real.
-- **Anulaciones por modelo**: una tarjeta de esquema de compactación por modelo; añadir, editar o eliminar; los campos vacíos heredan los valores globales.
+- **Resumen y reintentos**: modelo de resumen (provider/model elegidos en pareja; si se deja vacío en una tarjeta por modelo, se usa el modelo seleccionado en esa tarjeta; si no hay tarjeta correspondiente, se usa el ajuste global explícito y, si también está vacío, el modelo de la sesión actual), reintentos por resultado demasiado grande, reintentos por desbordamiento de la solicitud de compactación y reintentos del plan de compactación.
+- **Anulaciones por modelo**: una tarjeta de esquema de compactación por modelo; añadir, editar o eliminar; si el modelo de resumen está vacío se usa directamente el modelo seleccionado en la tarjeta, mientras que los demás campos vacíos heredan primero los valores globales explícitos y, si no, los valores predeterminados del propio modelo; si el límite de salida del resumen queda vacío, se usa primero el margen de seguridad explícito de la misma tarjeta de modelo o global, y luego se recurre a la reserva de salida del modelo.
 - **Vista previa del presupuesto de contexto**: según el modelo de la sesión actual (o el modelo predeterminado del catálogo si no está disponible), dibuja el límite de ventana, la salida máxima del modelo, el margen de seguridad, la línea de proporción de disparo, el punto de disparo real, la retención literal y el límite del resumen.
   - Presupuesto de mensajes = ventana de contexto − salida máxima del modelo
   - Presupuesto de presión = presupuesto de mensajes − margen de seguridad
@@ -146,7 +157,7 @@ Estos ajustes viven en las filas de plugin correspondientes de `cordis.patch.yml
 | `output-log.enabled` | `true` | Si se escriben registros completos de salida |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Raíz de registros; las rutas relativas se resuelven respecto a la raíz del paquete |
 
-Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) los escribe la página de configuración y no aparecen en la tabla de valores predeterminados fijos anterior; `auto` es `false` por defecto.
+Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) los escribe la página de configuración y no aparecen en la tabla de valores predeterminados fijos anterior; `auto` es `true` por defecto.
 
 ## Compatibilidad y limitaciones
 
@@ -155,7 +166,13 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 - El modo nativo no expone `skill`, `load_workspace_dependencies` ni `cordis_inspect`; los dos últimos solo se montan en modo PTC.
 - `load_workspace_dependencies` solo se monta en perfil de escritorio cuando existe la variable de entorno de tiempo de ejecución principal de DSH `DSH_PRIMARY_RUNTIME`.
 - MCP solo permite cargadores que coincidan con `loaderPattern`; otras herramientas MCP son bloqueadas por la compuerta.
-- La compactación automática está desactivada por defecto; actívala en la página de configuración cuando sea necesaria.
+- La compactación automática está activada por defecto; desactívala en la página de configuración cuando no sea necesaria.
+- La compactación por poda de contexto reescribe el historial: los hechos, restricciones, resultados de herramientas y razonamientos que el modelo elimina dejan de ser visibles, y los resultados de herramientas también pueden acortarse, resumirse o reescribirse, por lo que pueden perderse detalles importantes; las restricciones que deben persistir deben escribirse en archivos del espacio de trabajo como `AGENTS.md`.
+- El mensaje podado debe ser estrictamente menor que el contenido reemplazado; de lo contrario la compactación falla y no se escribe el reemplazo. La compactación automática también da error si el contexto sigue por encima del punto de disparo tras agotar los reintentos.
+- Si la salida de poda se trunca en `maxTokens` (`MAX_TOKENS`) o contiene imágenes, la compactación falla y no se escribe un historial a medias.
+- Si el plan de poda sigue siendo inválido tras `planRetries` reintentos, la compactación falla y no se escribe ningún reemplazo; se conserva el historial original. Cada intento fallido registra su uso (tokens de entrada/salida/lectura y escritura de caché), y el error final incluye un resumen de uso.
+- La proporción de retención literal `retainRatio` debe ser menor que 1, y la retención fija no debe alcanzar el punto de disparo; si el margen de seguridad y la reserva de salida agotan la ventana (no queda presupuesto de presión), se rechaza la configuración de compactación de ese modelo.
+- El `/compact` manual requiere un agent inactivo; se rechaza si hay un turno abierto o trabajo en cola pendiente.
 - Los registros de salida siguen ocupando disco; límpialos manualmente en la página de configuración; los registros activos no se pueden eliminar.
 - Cuando `prompt.basePrompt` es `null`, el plugin depende del preset minimal oficial; si el host carece de `@deepseek-ai/dsh-web-app` o `@deepseek-ai/dsh-sdk-preset` y `basePrompt` no se configura explícitamente, la carga del plugin falla.
 - El modo PTC depende de la estructura de entrada del `PtcToolRegistry` oficial; si cambia aguas arriba, el plugin falla al activarse en lugar de degradarse silenciosamente.
@@ -211,7 +228,7 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 - `lib/meter.js` adjunta listeners solo a agentes de este preset mediante el ámbito del preset.
 - Las métricas prefieren `contextPressure` / `tokenUsage` de `sessionProjections` y recurren a `tokenMeter.measure()` en caso de fallo.
 - Los mensajes del medidor llevan `source.kind = 'freehand-like-meter'`; si el host escribe runtime-context después del step, un microtask añade un medidor tardío para la siguiente solicitud.
-- En el mismo lote se limpian catálogos de skills duplicados, invocaciones de skill duplicadas y texto `agent-instructions` idéntico.
+- En el mismo lote se eliminan el catálogo oficial de skills del host (`skill-catalog`), las invocaciones de skill duplicadas y el texto `agent-instructions` idéntico; el catálogo propio de este plugin (`freehand-like-skill-catalog`) no se limpia aquí y lo mantiene el plugin skills según su resumen.
 
 ### Registros de salida
 
@@ -223,9 +240,11 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 
 ### Compactación, configuración e internacionalización
 
-- `lib/compaction.js` extiende el `BasicCompactionEngine` oficial, registra los listeners automáticos con `super(ctx, { auto: true })` y luego `refreshEngineConfig()` lee `auto` de la configuración; el interruptor de compactación automática lo controla `freehandLikeSettings.getEngineConfig().auto`; `compactNow` no está restringido por el interruptor automático.
-- `lib/compaction-config.js` calcula el disparo, margen de seguridad, límite de resumen y retención predeterminados según la ventana/reserva de salida del modelo objetivo y fusiona anulaciones globales/por modelo; `lib/compaction-prompt.js`, `lib/compaction-messages.js` y `lib/compaction-transaction.js` gestionan la instrucción de compactación, la entrada de resumen y la transacción.
-- `lib/settings.js` realiza validación estricta de campos, validación en pareja del modelo de resumen y unicidad de anulaciones por modelo, devolviendo `overrides` y `engineConfig`; `auto` se fuerza a `false` cuando no se indica. El plugin no usa los valores predeterminados oficiales del `BasicCompactionEngine` del host para resolver parámetros de compactación.
+- `lib/compaction.js` extiende el `BasicCompactionEngine` oficial y solo usa `super(ctx, { auto: true })` para registrar los listeners automáticos; la política de presión, la entrada de poda, la instrucción de poda, el encuadre de reemplazo y la transacción manual son asumidos por el plugin. El interruptor de compactación automática lo controla `freehandLikeSettings.getEngineConfig().auto`; `compactNow` no está restringido por el interruptor automático.
+- La ruta automática solo maneja los disparadores `pressure` y `context-overflow`; antes de disparar, si el host ofrece `toolResultPruner`, se podan primero los resultados antiguos de herramientas y se vuelve a medir; solo se selecciona un rango si aún se alcanza el punto de disparo. El `/compact` manual selecciona todo el rango compactable (retención 0) y se ejecuta en una transacción de mantenimiento.
+- `lib/compaction-config.js` calcula el disparo, margen de seguridad, límite de resumen y retención predeterminados según la ventana/reserva de salida del modelo objetivo y fusiona anulaciones globales/por modelo; la retención se deriva del punto de disparo (`floor(punto de disparo × retainRatio)`) y debe ser menor que el punto de disparo. Cuando coincide una tarjeta por modelo, un modelo de resumen vacío usa el modelo de la tarjeta; solo cuando no coincide ninguna tarjeta se recurre al modelo de resumen global explícito.
+- `lib/compaction.js` construye el índice de elementos seleccionables dentro de `summarize()`, valida el plan con hasta `planRetries` reintentos dentro de la misma compactación y deja que el plugin ensamble el historial desde los mensajes originales; `lib/compaction-plan.js` construye el índice, analiza/valida planes y ensambla el historial; `lib/compaction-prompt.js` aporta la instrucción de poda por plan y el envoltorio `<session-history>`; `lib/compaction-messages.js` reconstruye la entrada de poda y resuelve el destino del resumen; `lib/compaction-transaction.js` gestiona selección, bloqueo, commit/rollback de transacción y flush; el mensaje de reemplazo es un mensaje de usuario con `compactCheckpointSource`, y se verifica que el resultado sea estrictamente más pequeño. La petición de compactación hereda el `reasoningEffort` del encabezado de la última petición cuando existe, manteniendo alineado el prefijo de caché con las peticiones normales.
+- `lib/settings.js` realiza validación estricta de campos, validación en pareja del modelo de resumen y unicidad de anulaciones por modelo, devolviendo `overrides` y `engineConfig`; `auto` es `true` por defecto cuando no se indica. El plugin ya no usa los valores predeterminados `0.8 / 65536 / 0.16` del `BasicCompactionEngine` del host para resolver parámetros de compactación.
 - `lib/settings-service.js` ofrece el servicio `freehandLikeSettings`, retención de errores de validación, cachés de consulta de catálogo/ventana de modelos (5 minutos en éxito, 15 segundos en error), registro de directorios de registros y registros activos, y recarga en caliente con `loader/volatile-update`.
 - `lib/settings-route.js` monta rutas bajo el prefijo `/freehand-like-settings`; el POST clear-logs comprueba mismo origen mediante `Sec-Fetch-Site` y `Origin`/`Host`.
 - `client.js` se carga como módulo `window.__ModuleLoader__` y registra `settings.section`; lee/envía configuración mediante `ctx.configForms`; usa React o fallback DOM nativo para renderizar barras de presupuesto, tarjetas de anulación por modelo, avisos de validación y el diálogo de confirmación de limpieza.
@@ -249,10 +268,11 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 | `lib/meter.js` | Inyección del medidor de tokens y manejo tardío de runtime-context |
 | `lib/output-log.js` | Registros completos de salida de herramientas y avisos de resultado |
 | `lib/log-cleanup.js` | Escaneo de registros, omisión de archivos activos y limpieza |
-| `lib/compaction.js` | Motor de compactación, interruptor automático y llamada de resumen |
+| `lib/compaction.js` | Motor de compactación por poda de contexto, interruptor automático y llamada de poda |
 | `lib/compaction-config.js` | Resuelve parámetros de compactación desde ventana/reserva de salida del modelo |
-| `lib/compaction-messages.js` | Reconstrucción de entrada de resumen y eliminación de reasoning |
-| `lib/compaction-prompt.js` | Instrucción de compactación y encuadre `<session-history>` |
+| `lib/compaction-messages.js` | Reconstrucción de la entrada de poda y resolución del destino del resumen |
+| `lib/compaction-prompt.js` | Instrucción de poda por plan y envoltorio `<session-history>` |
+| `lib/compaction-plan.js` | Índice de elementos seleccionables, validación de plan y ensamblado del historial |
 | `lib/compaction-transaction.js` | Selección, bloqueo, commit/rollback de transacción y flush |
 | `lib/settings-schema.js` | Esquema Schemastery del formulario de configuración |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Validación de configuración, servicio y rutas HTTP |

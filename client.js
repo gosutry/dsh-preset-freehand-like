@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-preset-freehand-like',
   factory: function freehandLikeClientFactory(require) {
     'use strict'
-    // React 与 DSH 原生 UI 组件都是可选依赖；缺失时退回原生 DOM 控件。
+    // React 与 DSH 原生 UI 组件都是可选依赖；缺少 React 时设置页不注册。
     let React = null
     try {
       React = require('react')
@@ -66,8 +66,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "摘要输出上限 (tokens)",
       "sectionSummary": "摘要与重试",
       "summaryModel": "摘要模型",
-      "compactionRetries": "未压到位重试次数",
-      "maxOverflowRetries": "真正超限恢复次数",
+      "planRetries": "压缩计划重试次数",
+      "compactionRetries": "压缩结果过大重试",
+      "maxOverflowRetries": "压缩请求超限重试",
       "sectionCustom": "按模型自定义",
       "customHint": "每个模型一张压缩方案卡；未填写的数值使用上面已填或在灰字中显示的数值。",
       "addPolicy": "添加模型覆盖",
@@ -98,7 +99,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "保留",
       "chipSummaryLimit": "摘要上限",
       "chipSummaryModel": "摘要模型",
-      "chipRetries": "重试/超限",
+      "chipRetries": "过大重试 / 请求重试",
       "chipWindow": "窗口",
       "chipMaxOutput": "最大输出",
       "reset": "恢复默认",
@@ -161,8 +162,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Summary output limit (tokens)",
       "sectionSummary": "Summary and retries",
       "summaryModel": "Summary model",
-      "compactionRetries": "Retries after insufficient compaction",
-      "maxOverflowRetries": "Overflow recovery retries",
+      "planRetries": "Compaction plan retries",
+      "compactionRetries": "Result-too-large retries",
+      "maxOverflowRetries": "Compaction request overflow retries",
       "sectionCustom": "Per-model overrides",
       "customHint": "Each model gets a compact scheme card; empty fields use the concrete values shown in the placeholders.",
       "addPolicy": "Add model override",
@@ -193,7 +195,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Retention",
       "chipSummaryLimit": "Summary cap",
       "chipSummaryModel": "Summary model",
-      "chipRetries": "Retries/recovery",
+      "chipRetries": "Too-large / Overflow retries",
       "chipWindow": "Window",
       "chipMaxOutput": "Max output",
       "reset": "Reset defaults",
@@ -256,8 +258,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "要約出力上限 (tokens)",
       "sectionSummary": "要約と再試行",
       "summaryModel": "要約モデル",
-      "compactionRetries": "圧縮不足時の再試行回数",
-      "maxOverflowRetries": "実際の上限超過からの復旧回数",
+      "planRetries": "圧縮計画の再試行回数",
+      "compactionRetries": "圧縮結果過大の再試行回数",
+      "maxOverflowRetries": "圧縮リクエスト上限超過の再試行回数",
       "sectionCustom": "モデル別カスタマイズ",
       "customHint": "モデルごとに圧縮設定カードを 1 枚用意します。空欄の値は上で入力した値、またはグレー表示の値を使用します。",
       "addPolicy": "モデル上書きを追加",
@@ -288,7 +291,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "保持",
       "chipSummaryLimit": "要約上限",
       "chipSummaryModel": "要約モデル",
-      "chipRetries": "再試行/超過",
+      "chipRetries": "過大再試行 / リクエスト再試行",
       "chipWindow": "ウィンドウ",
       "chipMaxOutput": "最大出力",
       "reset": "デフォルトに戻す",
@@ -351,8 +354,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Obergrenze für Zusammenfassung (tokens)",
       "sectionSummary": "Zusammenfassung und Wiederholungen",
       "summaryModel": "Zusammenfassungsmodell",
-      "compactionRetries": "Wiederholungen bei unzureichender Kompression",
-      "maxOverflowRetries": "Wiederherstellungsversuche bei echtem Überlauf",
+      "planRetries": "Wiederholungen für Kompressionsplan",
+      "compactionRetries": "Wiederholungen bei zu großem Ergebnis",
+      "maxOverflowRetries": "Wiederholungen bei Überschreitung der Kompressionsanfrage",
       "sectionCustom": "Modellspezifische Überschreibungen",
       "customHint": "Jedes Modell erhält eine Kompressionskarte; leere Felder verwenden die oben eingetragenen oder grau angezeigten Werte.",
       "addPolicy": "Modellüberschreibung hinzufügen",
@@ -383,7 +387,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Aufbewahrung",
       "chipSummaryLimit": "Zusammenfassungslimit",
       "chipSummaryModel": "Zusammenfassungsmodell",
-      "chipRetries": "Wiederholungen/Überlauf",
+      "chipRetries": "Zu groß / Anfrage-Überlauf",
       "chipWindow": "Fenster",
       "chipMaxOutput": "Maximale Ausgabe",
       "reset": "Standard wiederherstellen",
@@ -446,8 +450,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Limite de sortie du résumé (tokens)",
       "sectionSummary": "Résumé et nouvelles tentatives",
       "summaryModel": "Modèle de résumé",
-      "compactionRetries": "Nouvelles tentatives si compression insuffisante",
-      "maxOverflowRetries": "Tentatives de récupération en cas de dépassement réel",
+      "planRetries": "Tentatives du plan de compaction",
+      "compactionRetries": "Tentatives si le résultat est trop volumineux",
+      "maxOverflowRetries": "Tentatives en cas de dépassement de la requête de compaction",
       "sectionCustom": "Personnalisation par modèle",
       "customHint": "Chaque modèle a sa carte de compression ; les champs vides utilisent les valeurs saisies ci-dessus ou affichées en gris.",
       "addPolicy": "Ajouter une personnalisation de modèle",
@@ -478,7 +483,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Rétention",
       "chipSummaryLimit": "Limite du résumé",
       "chipSummaryModel": "Modèle de résumé",
-      "chipRetries": "Tentatives/dépassement",
+      "chipRetries": "Trop volumineux / Dépassement",
       "chipWindow": "Fenêtre",
       "chipMaxOutput": "Sortie max",
       "reset": "Rétablir les valeurs par défaut",
@@ -541,8 +546,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Límite de salida del resumen (tokens)",
       "sectionSummary": "Resumen y reintentos",
       "summaryModel": "Modelo de resumen",
-      "compactionRetries": "Reintentos tras compresión insuficiente",
-      "maxOverflowRetries": "Reintentos de recuperación por desbordamiento real",
+      "planRetries": "Reintentos del plan de compactación",
+      "compactionRetries": "Reintentos por resultado demasiado grande",
+      "maxOverflowRetries": "Reintentos por desbordamiento de la solicitud de compactación",
       "sectionCustom": "Personalización por modelo",
       "customHint": "Cada modelo tiene una tarjeta de compresión; los campos vacíos usan los valores indicados arriba o en gris.",
       "addPolicy": "Añadir anulación de modelo",
@@ -573,7 +579,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Retención",
       "chipSummaryLimit": "Límite del resumen",
       "chipSummaryModel": "Modelo de resumen",
-      "chipRetries": "Reintentos/desbordamiento",
+      "chipRetries": "Demasiado grande / Desbordamiento",
       "chipWindow": "Ventana",
       "chipMaxOutput": "Salida máxima",
       "reset": "Restablecer valores predeterminados",
@@ -636,8 +642,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Limite de saída do resumo (tokens)",
       "sectionSummary": "Resumo e novas tentativas",
       "summaryModel": "Modelo de resumo",
-      "compactionRetries": "Novas tentativas após compactação insuficiente",
-      "maxOverflowRetries": "Tentativas de recuperação por estouro real",
+      "planRetries": "Novas tentativas do plano de compactação",
+      "compactionRetries": "Novas tentativas por resultado grande demais",
+      "maxOverflowRetries": "Novas tentativas por estouro da solicitação de compactação",
       "sectionCustom": "Personalização por modelo",
       "customHint": "Cada modelo tem um cartão de compactação; campos vazios usam os valores preenchidos acima ou exibidos em cinza.",
       "addPolicy": "Adicionar substituição de modelo",
@@ -668,7 +675,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Retenção",
       "chipSummaryLimit": "Limite do resumo",
       "chipSummaryModel": "Modelo de resumo",
-      "chipRetries": "Tentativas/estouro",
+      "chipRetries": "Grande demais / Estouro",
       "chipWindow": "Janela",
       "chipMaxOutput": "Saída máxima",
       "reset": "Restaurar padrões",
@@ -731,8 +738,9 @@ window.__ModuleLoader__.load({
       "maxTokens": "Лимит вывода сводки (tokens)",
       "sectionSummary": "Сводка и повторы",
       "summaryModel": "Модель для сводки",
-      "compactionRetries": "Повторы при недостаточном сжатии",
-      "maxOverflowRetries": "Попытки восстановления при реальном переполнении",
+      "planRetries": "Повторы плана сжатия",
+      "compactionRetries": "Повторы при слишком большом результате",
+      "maxOverflowRetries": "Повторы при переполнении запроса сжатия",
       "sectionCustom": "Настройки по моделям",
       "customHint": "Для каждой модели своя карточка сжатия; пустые поля берут значения, указанные выше или серым.",
       "addPolicy": "Добавить переопределение модели",
@@ -763,7 +771,7 @@ window.__ModuleLoader__.load({
       "chipRetain": "Удержание",
       "chipSummaryLimit": "Лимит сводки",
       "chipSummaryModel": "Модель сводки",
-      "chipRetries": "Повторы/переполнение",
+      "chipRetries": "Слишком большой / Переполнение",
       "chipWindow": "Окно",
       "chipMaxOutput": "Макс. вывод",
       "reset": "Сбросить настройки",
@@ -1190,6 +1198,7 @@ window.__ModuleLoader__.load({
         maxTokens: hasOwnValue(source, 'maxTokens') ? safeIntText(source.maxTokens) : '',
         summarizationProvider: typeof source.summarizationProvider === 'string' ? source.summarizationProvider : '',
         summarizationModel: typeof source.summarizationModel === 'string' ? source.summarizationModel : '',
+        planRetries: hasOwnValue(source, 'planRetries') ? safeIntText(source.planRetries) : '',
         compactionRetries: hasOwnValue(source, 'compactionRetries') ? safeIntText(source.compactionRetries) : '',
         maxOverflowRetries: hasOwnValue(source, 'maxOverflowRetries') ? safeIntText(source.maxOverflowRetries) : '',
       }
@@ -1207,6 +1216,7 @@ window.__ModuleLoader__.load({
         maxTokens: '',
         summarizationProvider: '',
         summarizationModel: '',
+        planRetries: '',
         compactionRetries: '',
         maxOverflowRetries: '',
       }
@@ -1216,7 +1226,7 @@ window.__ModuleLoader__.load({
     function draftFromSnapshot(snapshot, defaults) {
       const user = readUserLayer(snapshot)
       const rawPolicies = Array.isArray(user.modelPolicies) ? user.modelPolicies : []
-      const defaultAuto = false
+      const defaultAuto = true
       return {
 
         auto: hasOwnValue(user, 'auto') ? user.auto !== false : defaultAuto,
@@ -1227,6 +1237,7 @@ window.__ModuleLoader__.load({
         maxTokens: initialTopRawInt(user, 'maxTokens'),
         summarizationProvider: initialTopString(user, 'summarizationProvider'),
         summarizationModel: initialTopString(user, 'summarizationModel'),
+        planRetries: initialTopInt(user, 'planRetries'),
         compactionRetries: initialTopInt(user, 'compactionRetries'),
         maxOverflowRetries: initialTopInt(user, 'maxOverflowRetries'),
         modelPolicies: rawPolicies.filter(isPlainObject).map(policyDraftFromUser),
@@ -1236,7 +1247,7 @@ window.__ModuleLoader__.load({
     /** 点击“恢复默认”时使用的空草稿。 */
     function defaultsDraft() {
       return {
-        auto: false,
+        auto: true,
         thresholdRatio: '',
         headroomTokens: '',
         retainRatio: '',
@@ -1244,6 +1255,7 @@ window.__ModuleLoader__.load({
         maxTokens: '',
         summarizationProvider: '',
         summarizationModel: '',
+        planRetries: '',
         compactionRetries: '',
         maxOverflowRetries: '',
         modelPolicies: [],
@@ -1328,6 +1340,7 @@ window.__ModuleLoader__.load({
         || (typeof defaults.summarizationProvider === 'string' ? defaults.summarizationProvider : '')
       const summaryModel = trim(draft.summarizationModel)
         || (typeof defaults.summarizationModel === 'string' ? defaults.summarizationModel : '')
+      const planRetries = looseInt(draft.planRetries) ?? defaults.planRetries
       const compactionRetries = looseInt(draft.compactionRetries) ?? defaults.compactionRetries
       const maxOverflowRetries = looseInt(draft.maxOverflowRetries) ?? defaults.maxOverflowRetries
       return {
@@ -1338,6 +1351,7 @@ window.__ModuleLoader__.load({
         retention,
         summaryProvider,
         summaryModel,
+        planRetries,
         compactionRetries,
         maxOverflowRetries,
       }
@@ -1354,6 +1368,7 @@ window.__ModuleLoader__.load({
       const globalMaxExplicit = looseInt(globalDraftObj.maxTokens, true)
       const globalRetainTokensExplicit = trim(globalDraftObj.retainTokens) !== ''
       const globalRetainRatioExplicit = trim(globalDraftObj.retainRatio) !== ''
+      const globalPlanRetriesExplicit = looseInt(globalDraftObj.planRetries)
       const globalRetriesExplicit = looseInt(globalDraftObj.compactionRetries)
       const globalOverflowExplicit = looseInt(globalDraftObj.maxOverflowRetries)
       const pThreshold = loosePercent(row.thresholdRatio)
@@ -1384,10 +1399,10 @@ window.__ModuleLoader__.load({
       else if (pHeadroom !== undefined) maxTokens = pHeadroom
       else if (globalHeadroomExplicit !== undefined) maxTokens = globalHeadroomExplicit
       else maxTokens = defaults.maxTokens
-      const summaryProvider = trim(row.summarizationProvider) || global.summaryProvider
-        || (typeof defaults.summarizationProvider === 'string' ? defaults.summarizationProvider : '')
-      const summaryModel = trim(row.summarizationModel) || global.summaryModel
-        || (typeof defaults.summarizationModel === 'string' ? defaults.summarizationModel : '')
+      // 单模型方案卡：摘要模型留空时默认就是本卡片选择的模型，不继承全局摘要模型。
+      const summaryProvider = trim(row.summarizationProvider) || trim(row.provider)
+      const summaryModel = trim(row.summarizationModel) || trim(row.model)
+      const planRetries = looseInt(row.planRetries) ?? globalPlanRetriesExplicit ?? defaults.planRetries
       const compactionRetries = looseInt(row.compactionRetries) ?? globalRetriesExplicit ?? defaults.compactionRetries
       const maxOverflowRetries = looseInt(row.maxOverflowRetries) ?? globalOverflowExplicit ?? defaults.maxOverflowRetries
       return {
@@ -1397,6 +1412,7 @@ window.__ModuleLoader__.load({
         maxTokens,
         summaryProvider,
         summaryModel,
+        planRetries,
         compactionRetries,
         maxOverflowRetries,
       }
@@ -1601,10 +1617,12 @@ window.__ModuleLoader__.load({
       if ((summaryProvider.length === 0) !== (summaryModel.length === 0)) {
         errors.push('摘要服务商和摘要模型必须成对填写')
       }
+      const planRetries = parseOptionalInt(draft.planRetries)
+      if (!planRetries.ok) errors.push(`压缩计划重试次数：${planRetries.message}`)
       const compactionRetries = parseOptionalInt(draft.compactionRetries)
-      if (!compactionRetries.ok) errors.push(`未压到位重试次数：${compactionRetries.message}`)
+      if (!compactionRetries.ok) errors.push(`压缩结果过大重试：${compactionRetries.message}`)
       const maxOverflowRetries = parseOptionalInt(draft.maxOverflowRetries)
-      if (!maxOverflowRetries.ok) errors.push(`真正超限恢复次数：${maxOverflowRetries.message}`)
+      if (!maxOverflowRetries.ok) errors.push(`压缩请求超限重试：${maxOverflowRetries.message}`)
 
       const globalRawMaxTokens = maxTokens.ok && maxTokens.present ? maxTokens.value : undefined
       const globalRetainTokens = retainTokens.ok && retainTokens.present ? retainTokens.value : undefined
@@ -1646,10 +1664,12 @@ window.__ModuleLoader__.load({
         if ((pSummaryProvider.length === 0) !== (pSummaryModel.length === 0)) {
           errors.push(`${label}：摘要服务商和摘要模型必须成对填写`)
         }
+        const pPlan = parseOptionalInt(row.planRetries)
+        if (!pPlan.ok) errors.push(`${label}·压缩计划重试次数：${pPlan.message}`)
         const pRetries = parseOptionalInt(row.compactionRetries)
-        if (!pRetries.ok) errors.push(`${label}·未压到位重试次数：${pRetries.message}`)
+        if (!pRetries.ok) errors.push(`${label}·压缩结果过大重试：${pRetries.message}`)
         const pOverflow = parseOptionalInt(row.maxOverflowRetries)
-        if (!pOverflow.ok) errors.push(`${label}·真正超限恢复次数：${pOverflow.message}`)
+        if (!pOverflow.ok) errors.push(`${label}·压缩请求超限重试：${pOverflow.message}`)
 
         let inheritedConfigRatio
         if (rowFixedRetain || (pRetainTokens.ok && pRetainTokens.present)) inheritedConfigRatio = undefined
@@ -1665,6 +1685,7 @@ window.__ModuleLoader__.load({
         if (!rowFixedRetain && pRetainRatio.ok && pRetainRatio.present) clean.retainRatio = pRetainRatio.value
         if (pRetainTokens.ok && pRetainTokens.present) clean.retainTokens = pRetainTokens.value
         if (pMaxTokens.ok && pMaxTokens.present) clean.maxTokens = pMaxTokens.value
+        if (pPlan.ok && pPlan.present) clean.planRetries = pPlan.value
         if (pRetries.ok && pRetries.present) clean.compactionRetries = pRetries.value
         if (pOverflow.ok && pOverflow.present) clean.maxOverflowRetries = pOverflow.value
         if (pSummaryProvider.length > 0 && pSummaryModel.length > 0) {
@@ -1678,8 +1699,8 @@ window.__ModuleLoader__.load({
 
       // 生成配置层 op 列表；保存时由 configForms.mutate 原子应用。
       const ops = []
-      ops.push(draft.auto === true
-        ? { op: 'set', path: ['auto'], value: true }
+      ops.push(draft.auto === false
+        ? { op: 'set', path: ['auto'], value: false }
         : { op: 'unset', path: ['auto'] })
       const setOrUnset = (key, parsed) => {
         if (parsed.ok && parsed.present) ops.push({ op: 'set', path: [key], value: parsed.value })
@@ -1697,6 +1718,7 @@ window.__ModuleLoader__.load({
         ops.push({ op: 'unset', path: ['summarizationProvider'] })
         ops.push({ op: 'unset', path: ['summarizationModel'] })
       }
+      setOrUnset('planRetries', planRetries)
       setOrUnset('compactionRetries', compactionRetries)
       setOrUnset('maxOverflowRetries', maxOverflowRetries)
       ops.push(policies.length > 0
@@ -2357,9 +2379,6 @@ window.__ModuleLoader__.load({
         const globalSummaryTarget = globalEff !== null
           && globalEff.summaryProvider !== '' && globalEff.summaryModel !== ''
           ? { provider: globalEff.summaryProvider, model: globalEff.summaryModel } : null
-        const globalSummaryName = globalSummaryTarget !== null
-          ? (modelDisplayName(models, globalSummaryTarget) || globalSummaryTarget.model)
-          : fallbackSummaryName
         const previewSummaryTarget = hasPreviewPolicy && previewPolicyEff !== null
           && previewPolicyEff.summaryProvider !== '' && previewPolicyEff.summaryModel !== ''
           ? { provider: previewPolicyEff.summaryProvider, model: previewPolicyEff.summaryModel } : null
@@ -2426,6 +2445,15 @@ window.__ModuleLoader__.load({
           const info = policyKey === '' ? undefined : modelInfo[policyKey]
           const policyDefaults = isPlainObject(info?.defaults) ? info.defaults : previewDefaults
           const policyEff = globalEff === null ? null : effectivePolicyFromDraft(row, globalEff, policyDefaults, draft)
+          // 摘要模型留空时的默认值：本卡片选择的模型（未选择模型时退回预览模型）。
+          const policySummaryDefaultProvider = trim(row.provider)
+          const policySummaryDefaultModel = trim(row.model)
+          const policySummaryDefaultTarget = policySummaryDefaultProvider !== '' && policySummaryDefaultModel !== ''
+            ? { provider: policySummaryDefaultProvider, model: policySummaryDefaultModel }
+            : null
+          const policySummaryDefaultName = policySummaryDefaultTarget !== null
+            ? (modelDisplayName(models, policySummaryDefaultTarget) || policySummaryDefaultTarget.model)
+            : fallbackSummaryName
           const budget = policyEff === null ? { status: 'unavailable' } : computeBudget(policyEff, info)
           const summaryTarget = policyEff !== null
             && policyEff.summaryProvider !== '' && policyEff.summaryModel !== ''
@@ -2486,7 +2514,7 @@ window.__ModuleLoader__.load({
                 models,
                 value: policySummaryValue,
                 disabled: !writable,
-                emptyLabel: globalSummaryName,
+                emptyLabel: policySummaryDefaultName,
                 label: tx('summaryModel'),
                 onChange: next => updatePolicy(index, {
                   summarizationProvider: next === null ? '' : next.provider,
@@ -2538,6 +2566,14 @@ window.__ModuleLoader__.load({
                   inputMode: 'numeric',
                   placeholder: ph(policyEff === null ? '' : String(policyEff.maxTokens)),
                   label: tx('maxTokens'),
+                }),
+              ),
+              h('label', { className: 'fh-field' },
+                h('span', { className: 'fh-label' }, tx('planRetries')),
+                textInput(row.planRetries, value => updatePolicy(index, { planRetries: value }), {
+                  inputMode: 'numeric',
+                  placeholder: ph(policyEff === null ? '' : String(policyEff.planRetries)),
+                  label: tx('planRetries'),
                 }),
               ),
               h('label', { className: 'fh-field' },
@@ -2716,6 +2752,15 @@ window.__ModuleLoader__.load({
                     emptyLabel: hasPreviewPolicy ? summaryControlName : fallbackSummaryName,
                     label: tx('summaryModel'),
                     onChange: updateSummaryModel,
+                  }),
+                ),
+                h('label', { className: 'fh-field' },
+                  h('span', { className: 'fh-label' }, tx('planRetries')),
+                  textInput(draft.planRetries, value => updateField('planRetries', value), {
+                    inputMode: 'numeric',
+                    placeholder: followCustomPlaceholder ?? (defaultsReady ? String(previewDefaults.planRetries) : tx('defaultsUnavailableShort')),
+                    ...followCustomInputOptions,
+                    label: tx('planRetries'),
                   }),
                 ),
                 h('label', { className: 'fh-field' },

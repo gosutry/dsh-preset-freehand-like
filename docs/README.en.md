@@ -7,7 +7,7 @@ A minimal Agent preset plugin for DeepSeek Harness (DSH). Once enabled, new sess
 - **Freehand-like mode** (`freehand-like`): directly uses the platform shell, background jobs, and `read_image`.
 - **Freehand-like PTC mode** (`freehand-like-ptc`): exposes only `run_code` and calls the same capabilities inside programs.
 
-Both presets include a controlled system prompt, skill catalog, token meter, full tool output logs, a compaction settings page, and log cleanup.
+Both presets include a controlled system prompt, skill catalog, token meter, full tool output logs, context-pruning compaction (CONTEXT PRUNING), a compaction settings page, and log cleanup.
 
 Requires DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
@@ -100,16 +100,27 @@ Default directory: `$DSH_HOME/freehand-like/logs` (or `~/.dsh/freehand-like/logs
   - Incomplete without spill file: `[freehand-like output log (incomplete; no spill file): <path>]`
 - Log files are created with `0600` permissions; active files being written are skipped during cleanup.
 
+### Context-pruning compaction (CONTEXT PRUNING)
+
+Compaction no longer writes a handoff summary. Instead, the model returns a retention plan: the selectable-item list shows only bracketed type names (no message text), and the model returns only the ids to retain plus optional Tool summaries; the plugin restores the history from the original content for those ids (User/Tool messages keep their original content blocks, Assistant messages keep only their text; pure tool-call assistant turns are auto-paired, with an empty `<|Assistant|>` inserted when they have no text) and replaces the original range.
+
+- **Range**: starts at the first non-system message and ends before the retained recent tail; the initial system message is never included, the range never splits a tool call/result pair, and at least the newest message is kept.
+- **Input**: the system message at the start of the session, the current request's tool definitions, and the original messages in the selected range, followed by a pruning instruction.
+- **Pruning instruction**: wrapped in `<context-pruning-task>`, declares system maintenance, not a user message, read-only data, and no answering/continuing/tool calls; lists the selectable item ids and type names (`[Text]`, `[File]`, `[Image]`, `[Tool]`, `[Result]`, `[Assistant]`; new blocks `[<type>]`; no message text or previews; pure tool-call assistant turns are not numbered separately) and asks the model for only a JSON plan `{"retain":[{"id":1},{"id":5,"summary":"..."}]}`; ids increase without duplicates, unlisted items are deleted, and `summary` is allowed only on Tool items.
+- **Replacement**: the model returns only the JSON plan; the plugin assembles the retained history in original order: User/Tool messages keep their original content blocks, Assistant messages keep only their original text blocks (an empty `<|Assistant|>` marker when there is no text), and a Tool summary replaces only that Tool item's text; type names never enter the final history. Use a single newline inside a message and a blank line between role changes, wrap the result in bare `<session-history>` tags, and replace the original range with one user message. Standalone role-marker or `<session-history>` tag lines inside retained text are escaped with a leading backslash so they cannot be mistaken for real boundaries.
+- **Plan validation**: the plugin validates the JSON plan: `retain` is non-empty, `id` values exist in the selectable list and increase without duplicates, and `summary` is allowed only on Tool items; retained history is assembled in original order. An invalid plan is retried with feedback inside this same compaction, up to `planRetries` times; when exhausted, compaction fails, no replacement is written, and the original history is kept.
+- **Triggers**: automatic compaction runs when the estimated context reaches the trigger point (pressure) or actually overflows; when the host provides a tool result pruner, old tool results are pruned first and the context is re-measured. Manual `/compact` compacts the whole currently compactable history.
+
 ### Compaction and settings page
 
 The settings page is registered in the settings area as **Freehand-like mode**, order 60. Disabling the settings page UI row only hides the page; it does not affect saved settings or the preset itself.
 
-- **Auto compaction**: off by default. When off, no automatic pressure compaction, model-switch compaction, or overflow recovery is performed; manual `/compact` always works.
-- **Default parameters**: trigger ratio 100%, safety headroom `max(0, window − 2×output reserve)`, summary output cap equal to the output reserve, retention 0, and 1 each for under-compaction retries and overflow recovery.
+- **Auto compaction**: on by default. When off, no automatic pressure compaction or overflow recovery is performed; manual `/compact` always works.
+- **Default parameters**: trigger ratio 100%, safety headroom `max(0, window − 2×output reserve)`, retention 0, and 1 each for result-too-large retries, compaction-request overflow retries, and compaction-plan retries; when the summary output cap is not set explicitly, it first uses the explicitly set safety headroom at the same level or globally; only when neither is set does it use the current session model's output reserve (or the summary model's default max output when a separate summary model is configured).
 - **Output reserve O**: prefer the request header's `maxTokens`, otherwise the model `defaultMaxTokens`; when O is missing or 0 the engine falls back to `floor(window / 3)` and requires `0 < O < window`.
 - **Trigger and retention**: trigger ratio (%), safety headroom (tokens), verbatim retention ratio (%) or fixed retention (tokens), summary output limit (tokens).
-- **Summary and retries**: summary model (provider/model selected as a pair), under-compaction retry count, and overflow recovery count.
-- **Per-model overrides**: one compaction scheme card per model; add, edit, or remove; blank fields inherit global values.
+- **Summary and retries**: summary model (provider/model selected as a pair; when blank in a per-model card, it uses the model selected in that card; when there is no matching card, it uses the explicit global setting, and if that is also blank, the current session model), result-too-large retry count, compaction-request overflow retry count, and compaction-plan retry count.
+- **Per-model overrides**: one compaction scheme card per model; add, edit, or remove; when the summary model is blank it uses the model selected in that card directly, while other blank fields first inherit explicit global values, otherwise that model's own defaults; when the summary output cap is blank, it first uses the explicitly set safety headroom of the same model card or globally, then falls back to the model's output reserve.
 - **Context budget preview**: based on the current session model (falling back to the catalog default model), draws the window limit, model max output, safety headroom, trigger ratio line, actual trigger point, verbatim retention, and summary cap.
   - Message budget = context window − model max output
   - Pressure budget = message budget − safety headroom
@@ -146,7 +157,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | `output-log.enabled` | `true` | Whether to write full output logs |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Log root; relative paths resolve against the package root |
 
-`freehand-like-settings` compaction fields (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) are written by the settings page and are not listed in the fixed defaults table above; `auto` defaults to `false`.
+`freehand-like-settings` compaction fields (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) are written by the settings page and are not listed in the fixed defaults table above; `auto` defaults to `true`.
 
 ## Compatibility and limitations
 
@@ -155,7 +166,13 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 - Native mode does not expose `skill`, `load_workspace_dependencies`, or `cordis_inspect`; the latter two are mounted only in PTC mode.
 - `load_workspace_dependencies` is mounted only on desktop profile when the DSH primary runtime env var `DSH_PRIMARY_RUNTIME` exists.
 - MCP only allows loaders matching `loaderPattern`; other MCP tools are blocked by the gate.
-- Auto compaction is off by default; enable it in the settings page when needed.
+- Auto compaction is on by default; turn it off in the settings page when not needed.
+- Context-pruning compaction rewrites history: facts, constraints, tool results, and reasoning removed by the model are no longer visible, and tool results may also be shortened, summarized, or rewritten, so important details may be missed; write constraints that must persist into workspace files such as `AGENTS.md`.
+- The pruned message must be strictly smaller than the replaced content, otherwise compaction fails and no replacement is written; automatic compaction also errors when the context is still above the trigger point after retries are exhausted.
+- When pruning output is truncated at `maxTokens` (`MAX_TOKENS`) or contains image output, compaction fails and no partial history is written.
+- When the pruning plan is still invalid after `planRetries` retries, compaction fails and no replacement is written; the original history is kept. Each failed attempt logs its usage (input/output/cache-read/cache-write tokens), and the final error includes a usage summary.
+- The verbatim retention ratio `retainRatio` must be less than 1, and fixed retention must stay below the trigger point; when the safety headroom and output reserve exhaust the window (no pressure budget left), that model's compaction configuration is rejected.
+- Manual `/compact` requires an idle agent; it is rejected while a turn is open or queued work is pending.
 - Output logs keep consuming disk; clean them up manually in the settings page; active logs cannot be deleted.
 - When `prompt.basePrompt` is `null`, the plugin depends on the official minimal preset; if the host lacks `@deepseek-ai/dsh-web-app` or `@deepseek-ai/dsh-sdk-preset` and `basePrompt` is not explicitly configured, plugin loading fails.
 - PTC mode depends on the official `PtcToolRegistry` entry structure; if upstream changes it, the plugin fails at activation instead of silently degrading.
@@ -211,7 +228,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 - `lib/meter.js` attaches listeners only to agents in this preset via preset scope.
 - Metrics prefer `sessionProjections`' `contextPressure` / `tokenUsage`, falling back to `tokenMeter.measure()` on failure.
 - Meter messages carry `source.kind = 'freehand-like-meter'`; when the host writes runtime-context after the step, a microtask appends a late meter for the next request.
-- In the same batch, duplicate skill catalogs, duplicate skill invocations, and identical `agent-instructions` text are cleaned up.
+- In the same batch, the host's official skill catalog (`skill-catalog`), duplicate skill invocations, and identical `agent-instructions` text are removed; this plugin's own skill catalog (`freehand-like-skill-catalog`) is not cleaned up here and is maintained by the skills plugin by digest.
 
 ### Output logs
 
@@ -223,9 +240,11 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 
 ### Compaction, settings, and internationalization
 
-- `lib/compaction.js` extends the official `BasicCompactionEngine`, registers the automatic listeners with `super(ctx, { auto: true })`, then `refreshEngineConfig()` reads `auto` from settings; the auto-compaction switch is controlled by `freehandLikeSettings.getEngineConfig().auto`; `compactNow` is not restricted by the auto switch.
-- `lib/compaction-config.js` computes default trigger, safety headroom, summary cap, and retention per target model window/output reserve and merges global/per-model overrides; `lib/compaction-prompt.js`, `lib/compaction-messages.js`, and `lib/compaction-transaction.js` handle the pruning instruction, summarization input, and compaction transaction.
-- `lib/settings.js` performs strict field validation, paired summarization model validation, and model override uniqueness validation, returning `overrides` and `engineConfig`; `auto` is forced to `false` when unset. The plugin does not use the host `BasicCompactionEngine` official defaults to resolve compaction parameters.
+- `lib/compaction.js` extends the official `BasicCompactionEngine` and only uses `super(ctx, { auto: true })` to register the automatic listeners; the pressure policy, pruning input, pruning instruction, replacement framing, and manual transaction are all taken over by the plugin. The auto-compaction switch is controlled by `freehandLikeSettings.getEngineConfig().auto`; `compactNow` is not restricted by the auto switch.
+- The automatic path handles only the `pressure` and `context-overflow` triggers; before triggering, if the host provides `toolResultPruner`, old tool results are pruned and the context is re-measured, and a range is selected only if the trigger point is still reached. Manual `/compact` selects the whole compactable range (retention 0) and runs in a maintenance transaction.
+- `lib/compaction-config.js` computes default trigger, safety headroom, summary cap, and retention per target model window/output reserve and merges global/per-model overrides; retention is derived from the trigger point (`floor(trigger × retainRatio)`) and must be less than the trigger point. When a per-model card matches, a blank summary model uses the card's model; only when no card matches does it fall back to the explicit global summary model.
+- `lib/compaction.js` builds the selectable-item index inside `summarize()`, validates the plan with up to `planRetries` in-compaction retries, and lets the plugin assemble history from original messages; `lib/compaction-plan.js` builds the item index, parses/validates plans, and assembles history; `lib/compaction-prompt.js` provides the plan pruning prompt and `<session-history>` wrapping; `lib/compaction-messages.js` rebuilds the pruning input and resolves the summarization target; `lib/compaction-transaction.js` handles selection, locks, transaction commit/rollback, and flush; the replacement message is a user message carrying `compactCheckpointSource`, and the pruned result is verified to be strictly smaller. The compaction request inherits the latest request header's `reasoningEffort` when present, keeping the cache prefix aligned with normal requests.
+- `lib/settings.js` performs strict field validation, paired summarization model validation, and model override uniqueness validation, returning `overrides` and `engineConfig`; `auto` defaults to `true` when unset. The plugin no longer uses the host `BasicCompactionEngine` `0.8 / 65536 / 0.16` defaults to resolve compaction parameters.
 - `lib/settings-service.js` provides the `freehandLikeSettings` service, validation error retention, model catalog/window query caches (5 minutes success, 15 seconds failure), log directory and active log registration, and `loader/volatile-update` hot reload.
 - `lib/settings-route.js` mounts routes under `/freehand-like-settings`; POST clear-logs checks `Sec-Fetch-Site` and `Origin`/`Host` same-origin.
 - `client.js` loads as a `window.__ModuleLoader__` module and registers `settings.section`; reads/submits config through `ctx.configForms`; uses React or native DOM fallback to render budget bars, model override cards, validation hints, and the cleanup confirmation dialog.
@@ -249,10 +268,11 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | `lib/meter.js` | Token meter injection and late runtime-context handling |
 | `lib/output-log.js` | Full tool output logs and result notices |
 | `lib/log-cleanup.js` | Log scanning, active file skipping, and cleanup |
-| `lib/compaction.js` | Compaction engine, auto switch, and summarization call |
+| `lib/compaction.js` | Context-pruning compaction engine, auto switch, and pruning call |
 | `lib/compaction-config.js` | Resolves compaction parameters from model window/output reserve |
-| `lib/compaction-messages.js` | Summarization input reconstruction and reasoning stripping |
-| `lib/compaction-prompt.js` | Pruning instruction and `<session-history>` framing |
+| `lib/compaction-messages.js` | Pruning input reconstruction and summarization target resolution |
+| `lib/compaction-prompt.js` | Plan pruning prompt and `<session-history>` wrapping |
+| `lib/compaction-plan.js` | Selectable item index, plan validation, and history assembly |
 | `lib/compaction-transaction.js` | Selection, lock, transaction commit/rollback, and flush |
 | `lib/settings-schema.js` | Settings form Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | Settings validation, service, and HTTP routes |

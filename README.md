@@ -7,7 +7,7 @@ DeepSeek Harness（DSH）的极简 Agent 预设插件。启用后，新建会话
 - **仿 Freehand 模式**（`freehand-like`）：直接使用平台 shell、后台作业和 `read_image`。
 - **仿 Freehand PTC 模式**（`freehand-like-ptc`）：只暴露 `run_code`，在程序里调用同一组能力。
 
-两个预设都附带受控系统提示词、技能目录、token 水位、完整工具输出日志，以及压缩设置页和日志清理。
+两个预设都附带受控系统提示词、技能目录、token 水位、完整工具输出日志、上下文裁剪式压缩（CONTEXT PRUNING）、压缩设置页和日志清理。
 
 适用 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
 
@@ -100,16 +100,27 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
   - 残缺且无旁路文件：`[freehand-like output log (incomplete; no spill file): <path>]`
 - 日志文件以 `0600` 权限创建；正在写入的活动文件在清理时跳过。
 
+### 上下文裁剪式压缩（CONTEXT PRUNING）
+
+压缩不再生成「交接摘要」，而是让模型交保留计划：可选项清单只显示方括号类型名（不显示正文），模型只返回要保留的编号和可选的 Tool 摘要；插件按编号取原始内容拼回历史（User/Tool 保留原始内容块，Assistant 只拼 text；纯工具调用的 Assistant 自动配对，无正文时补空的 `<|Assistant|>`），替换原区间。
+
+- **裁剪范围**：从第一条非系统消息开始，到近期保留的尾部之前结束；初始系统消息永不进入范围，裁剪区间不会拆开工具调用与结果，且至少保留最新一条消息。
+- **裁剪输入**：会话开头的系统消息、当前请求的工具定义，以及被选中区间的原始消息，末尾追加一条裁剪指令。
+- **裁剪指令**：以 `<context-pruning-task>` 包裹，声明系统维护、非用户消息、只读数据，禁止回答/续写/调工具；列出可保留项编号和类型名（`[Text]`、`[File]`、`[Image]`、`[Tool]`、`[Result]`、`[Assistant]`，新块 `[<type>]`；不显示正文或预览；纯工具调用的 Assistant 不单独编号），要求模型只输出 JSON 计划 `{"retain":[{"id":1},{"id":5,"summary":"..."}]}`；编号递增不重复，未列出的丢弃，`summary` 仅允许用于 Tool 项。
+- **替换形态**：模型只返回 JSON 计划；插件按原顺序拼出保留的历史：User/Tool 消息保留原始 content 块，Assistant 只保留原始 text 块（无 text 时只留空的 `<|Assistant|>`），Tool 摘要只替换对应 Tool 项文本；类型名不进最终历史。单条消息内单换行，角色切换空一行，用裸的 `<session-history>` 标签包起来，作为一条用户消息替换原区间。保留文本里若出现单独成行的角色标记或 `<session-history>` 标签，会在内容前加反斜杠转义，避免被误认成真实边界。
+- **计划校验**：插件校验 JSON 计划：`retain` 非空，`id` 在可选列表内且递增不重复，`summary` 只允许用于 Tool 项；按原顺序拼装历史。计划不合法时在本次压缩内带反馈重来，最多重试 `planRetries` 次；次数用完则本次压缩失败、不写入替换、原历史保留。
+- **触发时机**：自动压缩在估算上下文达到触发点（压力）或真正超限时执行；宿主提供工具结果裁剪器时，会先修剪旧的工具结果再重新测量。手动 `/compact` 压缩当前整段可压缩的历史。
+
 ### 压缩与设置页
 
 设置页注册在设置区，名称 **仿 Freehand 模式**，顺序 60。关闭设置页 UI 行只会隐藏页面，不影响已保存的设置和预设本身。
 
-- **自动压缩**：默认关闭。关闭后不做自动压力压缩、模型切换压缩与超限补救；手动 `/compact` 始终可用。
-- **默认参数**：触发比例 100%，安全余量 `max(0, 窗口 − 2×输出预留)`，摘要输出上限等于输出预留，保留 0，未压到位重试与超限恢复各 1 次。
+- **自动压缩**：默认开启。关闭后不做自动压力压缩与超限补救；手动 `/compact` 始终可用。
+- **默认参数**：触发比例 100%，安全余量 `max(0, 窗口 − 2×输出预留)`，保留 0，压缩结果过大重试、压缩请求超限重试、压缩计划重试各 1 次；摘要输出上限未显式设置时，先采用同层或全局显式填写的安全余量，都没有才用当前会话模型的输出预留（另设摘要模型时取该模型的默认最大输出）。
 - **输出预留 O**：优先取请求头的 `maxTokens`，否则取模型 `defaultMaxTokens`；引擎在 O 缺失或为 0 时回退 `floor(窗口 / 3)`，并要求 `0 < O < 窗口`。
 - **触发与保留**：触发比例（%）、安全余量（tokens）、原文保留比例（%）或固定保留（tokens）、摘要输出上限（tokens）。
-- **摘要与重试**：摘要模型（provider/model 成对选择）、未压到位重试次数、真正超限恢复次数。
-- **按模型自定义**：每个模型一张压缩方案卡，可添加、编辑、移除；未填写的字段继承全局值。
+- **摘要与重试**：摘要模型（provider/model 成对选择；单模型方案卡留空时使用该卡片选择的模型；没有对应方案卡时使用全局显式设置，全局也留空则使用当前会话模型）、压缩结果过大重试次数、压缩请求超限重试次数、压缩计划重试次数。
+- **按模型自定义**：每个模型一张压缩方案卡，可添加、编辑、移除；摘要模型留空时直接使用该卡片选择的模型，其余未填写字段先继承全局显式值，否则用该模型自己的默认值；摘要输出上限留空时，先采用同一模型卡或全局显式填写的安全余量，再回退模型输出预留。
 - **上下文预算预览**：按当前会话模型（取不到时用目录默认模型）绘制窗口上限、模型最大输出、安全余量、触发比例线、实际触发点、原文保留、摘要上限。
   - 消息预算 = 上下文窗口 − 模型最大输出
   - 压力预算 = 消息预算 − 安全余量
@@ -146,7 +157,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `output-log.enabled` | `true` | 是否写完整输出日志 |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | 日志根目录；相对路径按包根目录解析 |
 
-`freehand-like-settings` 行的压缩字段（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）由设置页写入，不列在上表固定默认值中；`auto` 默认 `false`。
+`freehand-like-settings` 行的压缩字段（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）由设置页写入，不列在上表固定默认值中；`auto` 默认 `true`。
 
 ## 兼容与限制
 
@@ -155,7 +166,13 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 原生模式不暴露 `skill`、`load_workspace_dependencies`、`cordis_inspect`；后两者只在 PTC 模式挂载。
 - `load_workspace_dependencies` 仅在桌面 profile 且 DSH 主运行时环境变量 `DSH_PRIMARY_RUNTIME` 存在时挂载。
 - MCP 只放行匹配 `loaderPattern` 的加载器；其他 MCP 工具会被门禁挡住。
-- 自动压缩默认关闭；需要自动压缩时必须在设置页打开。
+- 自动压缩默认开启；不需要时可在设置页关闭。
+- 上下文裁剪压缩会重写历史：被模型删掉的事实、约束、工具结果和思考过程不再可见，工具结果还可能被缩短、总结或改写，也可能漏掉重要细节；需要长期保留的约束请写进 `AGENTS.md` 等工作区文件。
+- 裁剪后的消息必须严格小于被替换内容，否则本次压缩失败、不写入替换；自动重试次数用完仍高于触发点时也会报错。
+- 裁剪输出因 `maxTokens` 被截断（`MAX_TOKENS`）或输出图片内容时，本次压缩失败，不会写入半截历史。
+- 裁剪计划在 `planRetries` 次重试后仍不合法时，本次压缩失败、不写入替换，原历史保留。 每次失败尝试的用量（输入/输出/缓存读/缓存写 tokens）会记入日志，并在最终错误信息中给出汇总。
+- 原文保留比例 `retainRatio` 必须小于 1，固定保留量不得达到触发点；安全余量与输出预留吃满窗口（没有可用压力预算）时，该模型的压缩配置会被拒绝。
+- 手动 `/compact` 需要空闲的 agent；存在打开中的轮次或排队工作时会被拒绝。
 - 输出日志会持续占用磁盘，需在设置页手动清理；活动日志无法删除。
 - `prompt.basePrompt` 为 `null` 时依赖官方 minimal 预设；如果宿主没有 `@deepseek-ai/dsh-web-app` 或 `@deepseek-ai/dsh-sdk-preset`，且未显式配置 `basePrompt`，插件会加载失败。
 - PTC 模式依赖官方 `PtcToolRegistry` 的入口结构；上游结构变化时，插件会在激活阶段直接报错，而不是静默降级。
@@ -211,7 +228,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - `lib/meter.js` 通过 preset scope 只给本预设 agent 挂监听。
 - 指标优先读取 `sessionProjections` 的 `contextPressure` / `tokenUsage`，失败时回退 `tokenMeter.measure()`。
 - 水位消息带 `source.kind = 'freehand-like-meter'`；宿主在 step 之后补写 runtime-context 时，用 microtask 追加一条晚到水位，进入下一步请求。
-- 同一批消息中清理重复技能目录、重复技能调用和相同文本的 `agent-instructions`。
+- 同一批消息中移除宿主官方技能目录（`skill-catalog`）、重复的技能调用和相同文本的 `agent-instructions`；本插件自己的技能目录（`freehand-like-skill-catalog`）不在此清理，由 skills 插件按摘要维护。
 
 ### 输出日志
 
@@ -223,9 +240,11 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 ### 压缩、设置与国际化
 
-- `lib/compaction.js` 继承官方 `BasicCompactionEngine`，用 `super(ctx, { auto: true })` 注册自动监听，再由 `refreshEngineConfig()` 按设置读取 `auto`；自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制；`compactNow` 不受自动开关限制。
-- `lib/compaction-config.js` 负责按目标模型窗口和输出预留计算默认触发点、安全余量、摘要上限与保留量，并合并全局/按模型覆盖；`lib/compaction-prompt.js`、`lib/compaction-messages.js`、`lib/compaction-transaction.js` 分别负责裁剪指令、摘要输入和压缩事务。
-- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时强制为 `false`。插件不使用宿主 `BasicCompactionEngine` 的官方默认值解析压缩参数。
+- `lib/compaction.js` 继承官方 `BasicCompactionEngine`，只用 `super(ctx, { auto: true })` 注册自动监听；压力策略、裁剪输入、裁剪指令、替换框架与手动事务均由插件接管。自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制，`compactNow` 不受自动开关限制。
+- 自动路径只处理 `pressure` 与 `context-overflow` 两种触发；触发前若宿主提供 `toolResultPruner`，先裁剪旧工具结果并重新测量，仍达触发点才选区间裁剪。手动 `/compact` 选择整段可压缩区间（保留 0），在维护事务中执行。
+- `lib/compaction-config.js` 按目标模型窗口与输出预留计算默认触发点、安全余量、摘要上限与保留量，并合并全局/按模型覆盖；保留量按触发点换算（`floor(触发点 × retainRatio)`）且必须小于触发点。命中模型方案卡时，摘要模型留空使用卡片模型；未命中方案卡时才回退到全局显式摘要模型。
+- `lib/compaction.js` 在 `summarize()` 内构建可选项索引、校验计划并在本次压缩内按 `planRetries` 重试，再由插件按原消息拼装历史；`lib/compaction-plan.js` 负责索引、计划解析/校验与历史拼装；`lib/compaction-prompt.js` 提供计划裁剪提示词与 `<session-history>` 包裹；`lib/compaction-messages.js` 重建裁剪输入并解析摘要目标；`lib/compaction-transaction.js` 负责选区、锁、事务提交/回滚与 flush，替换消息是带 `compactCheckpointSource` 的用户消息，并校验裁剪后严格变小。 压缩请求沿用最近请求头的 `reasoningEffort`（有则带），保持与正常请求的缓存前缀一致。
+- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时默认为 `true`。插件不再用宿主 `BasicCompactionEngine` 的 `0.8 / 65536 / 0.16` 默认值解析压缩参数。
 - `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
 - `lib/settings-route.js` 挂载 `/freehand-like-settings` 前缀路由；POST 清理日志检查 `Sec-Fetch-Site` 与 `Origin`/`Host` 同源。
 - `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，使用 React 或原生 DOM 回退渲染预算条、模型覆盖卡、校验提示和清理确认框。
@@ -249,10 +268,11 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `lib/meter.js` | token 水位注入与晚到 runtime-context 处理 |
 | `lib/output-log.js` | 完整工具输出日志与结果提示 |
 | `lib/log-cleanup.js` | 日志扫描、活动文件跳过与清理 |
-| `lib/compaction.js` | 压缩引擎、自动开关与摘要调用 |
+| `lib/compaction.js` | 上下文裁剪压缩引擎、自动开关与裁剪调用 |
 | `lib/compaction-config.js` | 按模型窗口/输出预留解析压缩参数 |
-| `lib/compaction-messages.js` | 摘要输入重建与 reasoning 剥离 |
-| `lib/compaction-prompt.js` | 裁剪指令与 `<session-history>` framing |
+| `lib/compaction-messages.js` | 裁剪输入重建与摘要目标解析 |
+| `lib/compaction-prompt.js` | 计划裁剪提示词与 `<session-history>` 包裹 |
+| `lib/compaction-plan.js` | 可选项索引、计划校验与历史拼装 |
 | `lib/compaction-transaction.js` | 选区、锁、事务提交/回滚与 flush |
 | `lib/settings-schema.js` | 设置表单 Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 设置校验、服务与 HTTP 路由 |

@@ -1,6 +1,6 @@
 {
   "name": "dsh-preset-freehand-like",
-  "version": "0.3.1",
+  "version": "0.3.10",
   "description": "仿 Freehand 模式（freehand-like）Agent preset：原生 Shell 与后台 jobs、read_image、按需 MCP 加载器、受控提示词/紧凑 PTC SDK/最小 run_code/skills/水位、完整输出日志，以及上下文裁剪式压缩（CONTEXT PRUNING）与日志清理的设置页。",
   "type": "module",
   "main": "lib/preset.js",

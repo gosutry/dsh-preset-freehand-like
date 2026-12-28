@@ -7,7 +7,7 @@ DeepSeek Harness（DSH）向けの最小構成 Agent プリセットプラグイ
 - **Freehand 風モード**（`freehand-like`）：プラットフォームの shell、バックグラウンドジョブ、`read_image` を直接利用します。
 - **Freehand 風 PTC モード**（`freehand-like-ptc`）：`run_code` だけを公開し、プログラム内で同じ機能を呼び出します。
 
-両プリセットには、制御されたシステムプロンプト、スキルカタログ、トークン水位、完全なツール出力ログ、圧縮設定ページ、ログのクリーンアップが含まれます。
+両プリセットには、制御されたシステムプロンプト、スキルカタログ、トークン水位、完全なツール出力ログ、コンテキスト剪定圧縮（CONTEXT PRUNING）、圧縮設定ページ、ログのクリーンアップが含まれます。
 
 対応 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
 
@@ -100,16 +100,27 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
   - 欠落かつ spill ファイルなし：`[freehand-like output log (incomplete; no spill file): <path>]`
 - ログファイルは `0600` 権限で作成します。書き込み中のアクティブファイルはクリーンアップ時にスキップします。
 
+### コンテキスト剪定圧縮（CONTEXT PRUNING）
+
+圧縮は引き継ぎ用の要約を生成しなくなりました。代わりにモデルが保持プランを返します。選択可能項目の一覧には角括弧付きの型名だけを表示し（本文は表示しません）、モデルは残す ID と任意の Tool 要約だけを返します。プラグインは指定された ID の元の内容から履歴を組み立て（User/Tool は元のコンテンツブロックを保持し、Assistant は text のみを保持。本文のないツール呼び出しの Assistant は自動で対応付け、本文がなければ空の `<|Assistant|>` を補います）、元の区間を置き換えます。
+
+- **剪定範囲**：最初のシステム以外のメッセージから始まり、直近の保持テールの手前で終わります。先頭のシステムメッセージは決して範囲に入らず、剪定範囲はツール呼び出しと結果の組を分割せず、少なくとも最新のメッセージを 1 件残します。
+- **剪定入力**：セッション先頭のシステムメッセージ、現在のリクエストのツール定義、選択区間の元のメッセージに、末尾の剪定指示を加えたものです。
+- **剪定指示**：`<context-pruning-task>` で包み、システム保守・ユーザーメッセージではない・読み取り専用データ・回答/続写/ツール呼び出し禁止を宣言します。選択可能項目の番号と型名（`[Text]`、`[File]`、`[Image]`、`[Tool]`、`[Result]`、`[Assistant]`、新ブロックは `[<type>]`；本文やプレビューは表示せず、本文のないツール呼び出し Assistant は別番号にしない）を列挙し、モデルには JSON プラン `{"retain":[{"id":1},{"id":5,"summary":"..."}]}` だけを要求します。ID は重複せず昇順、未記載は削除、`summary` は Tool 項目のみ許可します。
+- **置換形式**：モデルは JSON プランだけを返します。プラグインが元の順序で保持履歴を組み立てます。User/Tool メッセージは元のコンテンツブロックを保持し、Assistant メッセージは元の text ブロックのみを保持し（text がなければ空の `<|Assistant|>` マーカー）、Tool 要約はその Tool 項目のテキストだけを置換します。型名は最終履歴に入りません。メッセージ内は単一改行、役割が変わる箇所は空行にし、裸の `<session-history>` タグで包み、1 本のユーザーメッセージとして元の区間を置き換えます。保持テキスト中で単独行になった役割マーカーや `<session-history>` タグは、本当の境界と誤認されないよう先頭にバックスラッシュを付けてエスケープされます。
+- **プラン検証**：プラグインが JSON プランを検証します。`retain` は非空、`id` は選択可能リスト内で重複なく昇順、`summary` は Tool 項目のみ許可。履歴は元の順序で組み立てます。不正なプランは同じ圧縮内でフィードバック付き再試行を最大 `planRetries` 回行います。使い切ると圧縮は失敗し、置換は書き込まれず元の履歴が保持されます。
+- **トリガー**：自動圧縮は、推定コンテキストがトリガー点に達したとき（圧力）または実際にオーバーフローしたときに実行されます。ホストがツール結果プルーナーを提供する場合、古いツール結果を先に剪定してから再測定します。手動 `/compact` は現在圧縮可能な履歴全体を圧縮します。
+
 ### 圧縮と設定ページ
 
 設定ページは設定エリアに **Freehand 風モード** として登録され、順序は 60 です。設定ページ UI 行を無効にしてもページが隠れるだけで、保存済み設定とプリセット本体には影響しません。
 
-- **自動圧縮**：既定ではオフ。オフ時は自動圧力圧縮、モデル切替時圧縮、オーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。
-- **既定パラメータ**：トリガー比率 100%、安全余量 `max(0, ウィンドウ − 2×出力予約)`、要約出力上限は出力予約と同じ、保持 0、圧縮不足時の再試行とオーバーフロー復旧は各 1 回。
+- **自動圧縮**：既定ではオン。オフ時は自動圧力圧縮とオーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。
+- **既定パラメータ**：トリガー比率 100%、安全余量 `max(0, ウィンドウ − 2×出力予約)`、保持 0、圧縮結果過大の再試行、圧縮リクエスト上限超過の再試行、圧縮計画の再試行は各 1 回。要約出力上限を明示しない場合は、まず同じ階層またはグローバルで明示された安全余量を使い、それもなければ現在のセッションモデルの出力予約を使います（別の要約モデルを設定した場合はそのモデルの既定最大出力）。
 - **出力予約 O**：リクエストヘッダーの `maxTokens` を優先し、なければモデルの `defaultMaxTokens`。O が欠落または 0 のときエンジンは `floor(ウィンドウ / 3)` にフォールバックし、`0 < O < ウィンドウ` を要求します。
 - **トリガーと保持**：トリガー比率（%）、安全余量（トークン）、原文保持比率（%）または固定保持（トークン）、要約出力上限（トークン）。
-- **要約と再試行**：要約モデル（provider/model をペアで選択）、圧縮不足時の再試行回数、実際のオーバーフロー復旧回数。
-- **モデル別カスタム**：モデルごとに圧縮スキームカードを 1 枚。追加・編集・削除可能。未入力のフィールドはグローバル値を継承します。
+- **要約と再試行**：要約モデル（provider/model をペアで選択。モデル別カードで未入力の場合はそのカードで選択したモデルを使用し、対応するカードがない場合はグローバルの明示設定を使用し、それも未入力なら現在のセッションモデルを使用）、圧縮結果過大の再試行回数、圧縮リクエスト上限超過の再試行回数、圧縮計画の再試行回数。
+- **モデル別カスタム**：モデルごとに圧縮スキームカードを 1 枚。追加・編集・削除可能。要約モデルが未入力の場合はそのカードで選択したモデルをそのまま使用し、その他の未入力フィールドはまずグローバルの明示値を継承し、なければそのモデル自身の既定値を使います。要約出力上限が未入力の場合は、まず同じモデルカードまたはグローバルで明示された安全余量を使い、それでもなければモデルの出力予約にフォールバックします。
 - **コンテキスト予算プレビュー**：現在のセッションモデル（取得できない場合はカタログの既定モデル）に基づき、ウィンドウ上限、モデル最大出力、安全余量、トリガー比率ライン、実際のトリガーポイント、原文保持、要約上限を描画します。
   - メッセージ予算 = コンテキストウィンドウ − モデル最大出力
   - 圧力予算 = メッセージ予算 − 安全余量
@@ -146,7 +157,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `output-log.enabled` | `true` | 完全な出力ログを書き込むか |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | ログルート。相対パスはパッケージルート基準で解決 |
 
-`freehand-like-settings` 行の圧縮フィールド（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）は設定ページから書き込まれ、上記の固定既定値表には含まれません。`auto` の既定値は `false` です。
+`freehand-like-settings` 行の圧縮フィールド（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）は設定ページから書き込まれ、上記の固定既定値表には含まれません。`auto` の既定値は `true` です。
 
 ## 互換性と制限
 
@@ -155,7 +166,13 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - ネイティブモードは `skill`、`load_workspace_dependencies`、`cordis_inspect` を公開しません。後者 2 つは PTC モードでのみマウントされます。
 - `load_workspace_dependencies` はデスクトッププロファイルかつ DSH 主ランタイム環境変数 `DSH_PRIMARY_RUNTIME` が存在する場合のみマウントされます。
 - MCP は `loaderPattern` に一致するローダーのみ許可します。その他の MCP ツールはゲートでブロックされます。
-- 自動圧縮は既定でオフです。必要時は設定ページで有効にしてください。
+- 自動圧縮は既定でオンです。不要な場合は設定ページでオフにしてください。
+- コンテキスト剪定圧縮は履歴を書き換えます。モデルが削除した事実、制約、ツール結果、思考過程は見えなくなり、ツール結果も短縮・要約・書き換えされることがあるため、重要な詳細が漏れることもあります。長期的に残したい制約は `AGENTS.md` などのワークスペースファイルに書いてください。
+- 剪定後のメッセージは置換前の内容より厳密に小さくなければならず、そうでない場合は圧縮が失敗し置換は書き込まれません。再試行を使い切ってもトリガー点を上回る場合もエラーになります。
+- 剪定出力が `maxTokens` で切り詰められた（`MAX_TOKENS`）場合や画像を出力した場合は、圧縮は失敗し、途中までの履歴は書き込まれません。
+- 剪定プランが `planRetries` 回の再試行後も不正な場合、圧縮は失敗し、置換は書き込まれず元の履歴が保持されます。 失敗した各試行の使用量（入力/出力/キャッシュ読み書きトークン）をログに記録し、最終エラーに使用量の要約を含めます。
+- 原文保持比率 `retainRatio` は 1 未満である必要があり、固定保持量はトリガー点に達してはいけません。安全余量と出力予約がウィンドウを埋め尽くす（圧力予算がない）場合、そのモデルの圧縮設定は拒否されます。
+- 手動 `/compact` にはアイドル状態の agent が必要です。開いているターンや待機中の作業がある場合は拒否されます。
 - 出力ログはディスクを消費し続けます。設定ページで手動クリーンアップしてください。アクティブログは削除できません。
 - `prompt.basePrompt` が `null` の場合、公式 minimal プリセットに依存します。ホストに `@deepseek-ai/dsh-web-app` または `@deepseek-ai/dsh-sdk-preset` がなく、`basePrompt` も明示設定されていない場合、プラグインの読み込みは失敗します。
 - PTC モードは公式 `PtcToolRegistry` のエントリ構造に依存します。上流の構造が変わった場合、プラグインは黙って縮退せず、有効化段階でエラーを出します。
@@ -211,7 +228,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - `lib/meter.js` は preset scope を通じて、このプリセットの agent にだけリスナーを付けます。
 - 指標は `sessionProjections` の `contextPressure` / `tokenUsage` を優先し、失敗時は `tokenMeter.measure()` にフォールバックします。
 - 水位メッセージは `source.kind = 'freehand-like-meter'` を持ちます。ホストがステップ後に runtime-context を追記した場合、microtask で遅延水位を追加し、次のリクエストに入れます。
-- 同一バッチ内で重複するスキルカタログ、重複するスキル呼び出し、同一テキストの `agent-instructions` を整理します。
+- 同一バッチ内でホスト公式のスキルカタログ（`skill-catalog`）、重複するスキル呼び出し、同一テキストの `agent-instructions` を削除します。このプラグイン自身のスキルカタログ（`freehand-like-skill-catalog`）はここでは整理されず、skills プラグインがダイジェストで維持します。
 
 ### 出力ログ
 
@@ -223,9 +240,11 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 ### 圧縮・設定・国際化
 
-- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承し、`super(ctx, { auto: true })` で自動リスナーを登録したうえで `refreshEngineConfig()` が設定から `auto` を読み込みます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
-- `lib/compaction-config.js` は対象モデルのウィンドウと出力予約から既定のトリガー、安全余量、要約上限、保持量を計算し、グローバル/モデル別上書きを統合します。`lib/compaction-prompt.js`、`lib/compaction-messages.js`、`lib/compaction-transaction.js` がそれぞれ圧縮指示、要約入力、圧縮トランザクションを担当します。
-- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `false` に強制します。プラグインはホスト `BasicCompactionEngine` の公式既定値を使用して圧縮パラメータを解決しません。
+- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承し、`super(ctx, { auto: true })` を自動リスナーの登録にだけ使います。圧力ポリシー、剪定入力、剪定指示、置換フレーミング、手動トランザクションはすべてプラグインが引き受けます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
+- 自動経路は `pressure` と `context-overflow` の 2 種類のトリガーだけを扱います。トリガー前にホストが `toolResultPruner` を提供する場合、古いツール結果を剪定して再測定し、それでもトリガー点に達する場合だけ区間を選びます。手動 `/compact` は圧縮可能な区間全体（保持 0）を選び、メンテナンストランザクションで実行します。
+- `lib/compaction-config.js` は対象モデルのウィンドウと出力予約から既定のトリガー、安全余量、要約上限、保持量を計算し、グローバル/モデル別上書きを統合します。保持量はトリガー点から換算され（`floor(トリガー点 × retainRatio)`）、トリガー点未満でなければなりません。モデル別カードが一致する場合、要約モデルが未入力ならそのカードのモデルを使用し、一致するカードがない場合だけグローバルの明示的な要約モデルにフォールバックします。
+- `lib/compaction.js` は `summarize()` 内で選択可能項目の索引を作り、同じ圧縮内で最大 `planRetries` 回の再試行付きでプランを検証し、プラグインが元のメッセージから履歴を組み立てます。`lib/compaction-plan.js` は項目索引、プランの解析/検証、履歴の組み立てを担当します。`lib/compaction-prompt.js` はプラン剪定指示と `<session-history>` ラッピングを提供します。`lib/compaction-messages.js` は剪定入力を再構築し要約先を解決します。`lib/compaction-transaction.js` は選択、ロック、トランザクションのコミット/ロールバック、flush を担当し、置換メッセージは `compactCheckpointSource` を持つユーザーメッセージで、剪定後に厳密に小さくなることを検証します。 圧縮リクエストは最新のリクエストヘッダーの `reasoningEffort` があれば引き継ぎ、通常リクエストとキャッシュプレフィックスを揃えます。
+- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `true` になります。プラグインはホスト `BasicCompactionEngine` の `0.8 / 65536 / 0.16` 既定値を使用して圧縮パラメータを解決しなくなりました。
 - `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
 - `lib/settings-route.js` は `/freehand-like-settings` プレフィックス配下にルートをマウントします。POST のログクリアは `Sec-Fetch-Site` と `Origin`/`Host` の同一オリジンを検査します。
 - `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React またはネイティブ DOM フォールバックで予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します。
@@ -249,10 +268,11 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `lib/meter.js` | トークン水位注入と遅延 runtime-context 処理 |
 | `lib/output-log.js` | 完全なツール出力ログと結果通知 |
 | `lib/log-cleanup.js` | ログ走査、アクティブファイルのスキップ、クリーンアップ |
-| `lib/compaction.js` | 圧縮エンジン、自動スイッチ、要約呼び出し |
+| `lib/compaction.js` | コンテキスト剪定圧縮エンジン、自動スイッチ、剪定呼び出し |
 | `lib/compaction-config.js` | モデルウィンドウ/出力予約から圧縮パラメータを解決 |
-| `lib/compaction-messages.js` | 要約入力の再構築と reasoning 除去 |
-| `lib/compaction-prompt.js` | 圧縮指示と `<session-history>` フレーミング |
+| `lib/compaction-messages.js` | 剪定入力の再構築と要約先の解決 |
+| `lib/compaction-prompt.js` | プラン剪定指示と `<session-history>` ラッピング |
+| `lib/compaction-plan.js` | 選択可能項目の索引、プラン検証、履歴の組み立て |
 | `lib/compaction-transaction.js` | 選択、ロック、トランザクションのコミット/ロールバック、flush |
 | `lib/settings-schema.js` | 設定フォームの Schemastery schema |
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 設定検証、サービス、HTTP ルート |
