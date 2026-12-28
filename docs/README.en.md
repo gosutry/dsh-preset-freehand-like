@@ -102,14 +102,17 @@ Default directory: `$DSH_HOME/freehand-like/logs` (or `~/.dsh/freehand-like/logs
 
 ### Context-pruning compaction (CONTEXT PRUNING)
 
-Compaction no longer writes a handoff summary. Instead, the model returns a retention plan: the selectable-item list shows only bracketed type names (no message text), and the model returns only the ids to retain plus optional Tool summaries; the plugin restores the history from the original content for those ids (User/Tool messages keep their original content blocks, Assistant messages keep only their text; pure tool-call assistant turns are auto-paired, with an empty `<|Assistant|>` inserted when they have no text) and replaces the original range.
-
-- **Range**: starts at the first non-system message and ends before the retained recent tail; the initial system message is never included, the range never splits a tool call/result pair, and at least the newest message is kept.
-- **Input**: the system message at the start of the session, the current request's tool definitions, and the original messages in the selected range, followed by a pruning instruction.
-- **Pruning instruction**: wrapped in `<context-pruning-task>`, declares system maintenance, not a user message, read-only data, and no answering/continuing/tool calls; lists the selectable item ids and type names (`[Text]`, `[File]`, `[Image]`, `[Tool]`, `[Result]`, `[Assistant]`; new blocks `[<type>]`; no message text or previews; pure tool-call assistant turns are not numbered separately) and asks the model for only a JSON plan `{"retain":[{"id":1},{"id":5,"summary":"..."}]}`; ids increase without duplicates, unlisted items are deleted, and `summary` is allowed only on Tool items.
-- **Replacement**: the model returns only the JSON plan; the plugin assembles the retained history in original order: User/Tool messages keep their original content blocks, Assistant messages keep only their original text blocks (an empty `<|Assistant|>` marker when there is no text), and a Tool summary replaces only that Tool item's text; type names never enter the final history. Use a single newline inside a message and a blank line between role changes, wrap the result in bare `<session-history>` tags, and replace the original range with one user message. Standalone role-marker or `<session-history>` tag lines inside retained text are escaped with a leading backslash so they cannot be mistaken for real boundaries.
-- **Plan validation**: the plugin validates the JSON plan: `retain` is non-empty, `id` values exist in the selectable list and increase without duplicates, and `summary` is allowed only on Tool items; retained history is assembled in original order. An invalid plan is retried with feedback inside this same compaction, up to `planRetries` times; when exhausted, compaction fails, no replacement is written, and the original history is kept.
-- **Triggers**: automatic compaction runs when the estimated context reaches the trigger point (pressure) or actually overflows; when the host provides a tool result pruner, old tool results are pruned first and the context is re-measured. Manual `/compact` compacts the whole currently compactable history.
+- **Range and input**: from the first non-system message to before the retained recent tail; the initial system message is never included, the range never splits a tool call/result pair, and at least the newest message is kept. Input is the system message, the request's tool definitions, and the original messages in the range, followed by the pruning instruction.
+- **List format**: `#0` is `Session start [system]` (with `<text>` when it has body text; selectable but not written into the retained history); the remaining items are numbered consecutively from `#1` in content order and labeled `Turn x Step y`, without body text. Roles use `[user]`, `[assistant]`, `[tool]`; types use `<text>`, `<image>`, `<file>`, `<unknown>`, or another type name; empty text emits no `<text>`; an empty assistant uses `<assistant>`.
+- **Item split**: an assistant with text is a separate `[assistant] <text>` item; a tool call and its result form one separate `[tool]` item; for an assistant with no text, the tool item is `<assistant> [tool]`. Assistant text and tool items are selected and kept or deleted separately.
+- **Plan and replacement**: the model returns only a JSON retention plan; `summary` is allowed only for Tool items; plan and retry rules are unchanged. Reassemble the retained history in original order and wrap it in `<session-history>` as one user message replacing the original range. Example:
+  ```text
+  Session start #0 [system] <text>
+  Turn 1 Step 1 #1 [user] <image> <text>
+  Turn 1 Step 1 #2 [assistant] <text>
+  Turn 1 Step 1 #3 [tool]
+  Turn 1 Step 2 #4 <assistant> [tool]
+  ```
 
 ### Compaction and settings page
 
