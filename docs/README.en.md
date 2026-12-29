@@ -103,15 +103,17 @@ Default directory: `$DSH_HOME/freehand-like/logs` (or `~/.dsh/freehand-like/logs
 ### Context-pruning compaction (CONTEXT PRUNING)
 
 - **Range and input**: from the first non-system message to before the retained recent tail; the initial system message is never included, the range never splits a tool call/result pair, and at least the newest message is kept. Input is the system message, the request's tool definitions, and the original messages in the range, followed by the pruning instruction.
-- **List format**: `#0` is `Session start [system]` (with `<text>` when it has body text; selectable but not written into the retained history); the remaining items are numbered consecutively from `#1` in content order and labeled `Turn x Step y`, without body text. Roles use `[user]`, `[assistant]`, `[tool]`; types use `<text>`, `<image>`, `<file>`, `<unknown>`, or another type name; empty text emits no `<text>`; an empty assistant uses `<assistant>`.
+- **List format**: `#0` is `Session start [system]` (with `<text>` when it has body text; selectable but not written into the retained history); the remaining items are numbered consecutively from `#1` in content order and labeled `Turn x Step y`, without body text. Roles use `[user]`, `[assistant]`, `[tool]`; types use `<text>`, `<image>`, `<file>`, `<unknown>`, or another type name; empty text emits no `<text>`; an empty assistant uses `<assistant>`; a User item with a `source.kind` other than `user` appends `<kind:<source.kind>>` (for example `<kind:agent-instructions>`, `<kind:freehand-like-meter>`).
 - **Item split**: an assistant with text is a separate `[assistant] <text>` item; a tool call and its result form one separate `[tool]` item; for an assistant with no text, the tool item is `<assistant> [tool]`. Assistant text and tool items are selected and kept or deleted separately.
-- **Plan and replacement**: the model returns only a JSON retention plan; `summary` is allowed only for Tool items; plan and retry rules are unchanged. Reassemble the retained history in original order and wrap it in `<session-history>` as one user message replacing the original range. Example:
+- **Plan and replacement**: the model returns only a JSON retention plan; `summary` is allowed only for Tool items and User items tagged `<kind:compact-checkpoint>`; plan and retry rules are unchanged. Reassemble the retained history in original order and wrap it in `<session-history>` as one user message replacing the original range. Example:
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### Compaction and settings page

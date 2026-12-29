@@ -103,15 +103,17 @@ Standardverzeichnis: `$DSH_HOME/freehand-like/logs` (oder `~/.dsh/freehand-like/
 ### Komprimierung durch Kontext-Pruning (CONTEXT PRUNING)
 
 - **Bereich und Eingabe**: von der ersten Nicht-System-Nachricht bis vor den aufbewahrten jüngsten Rest; die anfängliche Systemnachricht ist nie enthalten, der Bereich trennt kein Werkzeugaufruf/Ergebnis-Paar und behält mindestens die neueste Nachricht. Eingabe sind die Systemnachricht, die Werkzeugdefinitionen der Anfrage und die ursprünglichen Nachrichten im Bereich, gefolgt von der Kürzungsanweisung.
-- **Listenformat**: `#0` ist `Session start [system]` (mit `<text>`, wenn Text vorhanden ist; auswählbar, aber wird nicht in den behaltenen Verlauf geschrieben); die übrigen Einträge werden in Inhaltsreihenfolge ab `#1` durchnummeriert und mit `Turn x Step y` beschriftet, ohne Nachrichtentext. Rollen verwenden `[user]`, `[assistant]`, `[tool]`; Typen verwenden `<text>`, `<image>`, `<file>`, `<unknown>` oder einen anderen Typnamen; leerer Text erzeugt kein `<text>`; ein leerer Assistant verwendet `<assistant>`.
+- **Listenformat**: `#0` ist `Session start [system]` (mit `<text>`, wenn Text vorhanden ist; auswählbar, aber wird nicht in den behaltenen Verlauf geschrieben); die übrigen Einträge werden in Inhaltsreihenfolge ab `#1` durchnummeriert und mit `Turn x Step y` beschriftet, ohne Nachrichtentext. Rollen verwenden `[user]`, `[assistant]`, `[tool]`; Typen verwenden `<text>`, `<image>`, `<file>`, `<unknown>` oder einen anderen Typnamen; leerer Text erzeugt kein `<text>`; ein leerer Assistant verwendet `<assistant>`; ein User-Eintrag mit einem `source.kind` außer `user` hängt `<kind:<source.kind>>` an (z. B. `<kind:agent-instructions>`, `<kind:freehand-like-meter>`).
 - **Eintragsaufteilung**: Ein Assistant mit Text ist ein eigener `[assistant] <text>`-Eintrag; ein Werkzeugaufruf und sein Ergebnis bilden einen eigenen `[tool]`-Eintrag; bei einem Assistant ohne Text lautet der Werkzeugeintrag `<assistant> [tool]`. Assistant-Text- und Werkzeugeinträge werden getrennt ausgewählt und behalten oder gelöscht.
-- **Plan und Ersetzung**: Das Modell liefert nur einen JSON-Behaltplan; `summary` ist nur für Tool-Einträge erlaubt; Plan- und Wiederholungsregeln bleiben unverändert. Der behaltene Verlauf wird in ursprünglicher Reihenfolge zusammengesetzt und als eine Nutzernachricht in `<session-history>` gehüllt, die den ursprünglichen Bereich ersetzt. Beispiel:
+- **Plan und Ersetzung**: Das Modell liefert nur einen JSON-Behaltplan; `summary` ist nur für Tool-Einträge und User-Einträge mit `<kind:compact-checkpoint>` erlaubt; Plan- und Wiederholungsregeln bleiben unverändert. Der behaltene Verlauf wird in ursprünglicher Reihenfolge zusammengesetzt und als eine Nutzernachricht in `<session-history>` gehüllt, die den ursprünglichen Bereich ersetzt. Beispiel:
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### Komprimierung und Einstellungsseite

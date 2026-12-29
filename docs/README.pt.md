@@ -103,15 +103,17 @@ Diretório padrão: `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-like/log
 ### Compactação por poda de contexto (CONTEXT PRUNING)
 
 - **Intervalo e entrada**: da primeira mensagem não sistêmica até antes da cauda recente mantida; a mensagem de sistema inicial nunca é incluída, o intervalo não separa um par chamada/resultado e mantém pelo menos a mensagem mais recente. A entrada é a mensagem de sistema, as definições de ferramentas da solicitação e as mensagens originais do intervalo, seguidas da instrução de poda.
-- **Formato da lista**: `#0` é `Session start [system]` (com `<text>` quando há texto; selecionável, mas não é gravado no histórico mantido); os demais itens são numerados consecutivamente a partir de `#1` na ordem do conteúdo e rotulados `Turn x Step y`, sem o texto da mensagem. Papéis usam `[user]`, `[assistant]`, `[tool]`; tipos usam `<text>`, `<image>`, `<file>`, `<unknown>` ou outro nome de tipo; texto vazio não emite `<text>`; um assistente vazio usa `<assistant>`.
+- **Formato da lista**: `#0` é `Session start [system]` (com `<text>` quando há texto; selecionável, mas não é gravado no histórico mantido); os demais itens são numerados consecutivamente a partir de `#1` na ordem do conteúdo e rotulados `Turn x Step y`, sem o texto da mensagem. Papéis usam `[user]`, `[assistant]`, `[tool]`; tipos usam `<text>`, `<image>`, `<file>`, `<unknown>` ou outro nome de tipo; texto vazio não emite `<text>`; um assistente vazio usa `<assistant>`; um item User com `source.kind` diferente de `user` acrescenta `<kind:<source.kind>>` no final (por exemplo `<kind:agent-instructions>`, `<kind:freehand-like-meter>`).
 - **Separação dos itens**: um assistente com texto é um item `[assistant] <text>` separado; uma chamada de ferramenta e seu resultado formam um item `[tool]` separado; sem texto no assistente, o item de ferramenta é `<assistant> [tool]`. Itens de texto do assistente e de ferramenta são selecionados e mantidos ou excluídos separadamente.
-- **Plano e substituição**: o modelo devolve apenas um plano JSON de retenção; `summary` só é permitido em itens Tool; as regras de plano e nova tentativa não mudam. O histórico mantido é remontado na ordem original e envolvido em `<session-history>` como uma mensagem de usuário substituindo o intervalo original. Exemplo:
+- **Plano e substituição**: o modelo devolve apenas um plano JSON de retenção; `summary` só é permitido em itens Tool e itens User com `<kind:compact-checkpoint>`; as regras de plano e nova tentativa não mudam. O histórico mantido é remontado na ordem original e envolvido em `<session-history>` como uma mensagem de usuário substituindo o intervalo original. Exemplo:
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### Compactação e página de configuração

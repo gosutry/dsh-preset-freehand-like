@@ -103,15 +103,17 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 ### 上下文裁剪式压缩（CONTEXT PRUNING）
 
 - **裁剪范围与输入**：从第一条非系统消息到近期保留尾部前；初始 system 不进范围，不拆工具调用/结果，至少保留最新一条。输入为系统消息、请求工具定义和被裁区间的原始消息，末尾追加裁剪指令。
-- **清单格式**：`#0` 是 `Session start [system]`（有正文时带 `<text>`，可选择但不会写入保留历史）；之后按内容顺序连续编号 `#1`、`#2`…，每项标 `Turn x Step y`，不显示正文。角色用 `[user]`、`[assistant]`、`[tool]`；类型用 `<text>`、`<image>`、`<file>`、`<unknown>`、其他类型名；空文本不输出 `<text>`；助手无内容用 `<assistant>`。
+- **清单格式**：`#0` 是 `Session start [system]`（有正文时带 `<text>`，可选择但不会写入保留历史）；之后按内容顺序连续编号 `#1`、`#2`…，每项标 `Turn x Step y`，不显示正文。角色用 `[user]`、`[assistant]`、`[tool]`；类型用 `<text>`、`<image>`、`<file>`、`<unknown>`、其他类型名；空文本不输出 `<text>`；助手无内容用 `<assistant>`；User 项若带有 `source.kind` 且不是 `user`，末尾追加 `<kind:<source.kind>>`（如 `<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **条目拆分**：有文字的助手是单独的 `[assistant] <text>` 项，工具调用和结果合成单独的 `[tool]` 项；助手无文字时工具项为 `<assistant> [tool]`。助手文字项和工具项分开选择、分开删留。
-- **计划与替换**：模型只输出 JSON 保留计划，`summary` 仅允许用于 Tool；计划与重试规则不变。按原顺序拼回保留历史，用 `<session-history>` 包成一条用户消息替换原区间。示例：
+- **计划与替换**：模型只输出 JSON 保留计划，`summary` 仅允许用于 Tool 项和带 `<kind:compact-checkpoint>` 的 User 项；计划与重试规则不变。按原顺序拼回保留历史，用 `<session-history>` 包成一条用户消息替换原区间。示例：
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### 压缩与设置页

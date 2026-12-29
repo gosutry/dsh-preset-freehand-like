@@ -103,15 +103,17 @@ Répertoire par défaut : `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-li
 ### Compaction par élagage du contexte (CONTEXT PRUNING)
 
 - **Plage et entrée** : du premier message non système jusqu'avant la queue récente conservée ; le message système initial n'est jamais inclus, la plage ne coupe pas une paire appel/résultat et conserve au moins le message le plus récent. L'entrée est le message système, les définitions d'outils de la requête et les messages d'origine de la plage, suivis de l'instruction d'élagage.
-- **Format de liste** : `#0` est `Session start [system]` (avec `<text>` s'il a du texte ; sélectionnable mais n'est pas écrit dans l'historique conservé) ; les autres éléments sont numérotés consécutivement à partir de `#1` dans l'ordre du contenu et étiquetés `Turn x Step y`, sans le texte du message. Les rôles utilisent `[user]`, `[assistant]`, `[tool]` ; les types utilisent `<text>`, `<image>`, `<file>`, `<unknown>` ou un autre nom de type ; un texte vide n'émet pas `<text>` ; un assistant vide utilise `<assistant>`.
+- **Format de liste** : `#0` est `Session start [system]` (avec `<text>` s'il a du texte ; sélectionnable mais n'est pas écrit dans l'historique conservé) ; les autres éléments sont numérotés consécutivement à partir de `#1` dans l'ordre du contenu et étiquetés `Turn x Step y`, sans le texte du message. Les rôles utilisent `[user]`, `[assistant]`, `[tool]` ; les types utilisent `<text>`, `<image>`, `<file>`, `<unknown>` ou un autre nom de type ; un texte vide n'émet pas `<text>` ; un assistant vide utilise `<assistant>` ; un élément User dont le `source.kind` n'est pas `user` ajoute `<kind:<source.kind>>` à la fin (par exemple `<kind:agent-instructions>`, `<kind:freehand-like-meter>`).
 - **Découpage des éléments** : un assistant avec texte est un élément `[assistant] <text>` distinct ; un appel d'outil et son résultat forment un élément `[tool]` distinct ; sans texte pour l'assistant, l'élément d'outil est `<assistant> [tool]`. Les éléments de texte d'assistant et d'outil sont sélectionnés et conservés ou supprimés séparément.
-- **Plan et remplacement** : le modèle renvoie uniquement un plan JSON de rétention ; `summary` n'est autorisé que pour les éléments Tool ; les règles de plan et de nouvelle tentative sont inchangées. L'historique conservé est réassemblé dans l'ordre d'origine et enveloppé dans `<session-history>` comme un message utilisateur remplaçant la plage d'origine. Exemple :
+- **Plan et remplacement** : le modèle renvoie uniquement un plan JSON de rétention ; `summary` n'est autorisé que pour les éléments Tool et les éléments User étiquetés `<kind:compact-checkpoint>` ; les règles de plan et de nouvelle tentative sont inchangées. L'historique conservé est réassemblé dans l'ordre d'origine et enveloppé dans `<session-history>` comme un message utilisateur remplaçant la plage d'origine. Exemple :
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### Compaction et page de configuration

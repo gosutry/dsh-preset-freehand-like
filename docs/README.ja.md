@@ -103,15 +103,17 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 ### コンテキスト剪定圧縮（CONTEXT PRUNING）
 
 - **範囲と入力**：最初のシステム以外のメッセージから、保持する直近テールの手前まで。先頭のシステムメッセージは含まれず、ツール呼び出しと結果の組は分割せず、少なくとも最新のメッセージを 1 件残します。入力はシステムメッセージ、リクエストのツール定義、範囲内の元のメッセージに、末尾の剪定指示を加えたものです。
-- **リスト形式**：`#0` は `Session start [system]`（本文があれば `<text>` 付き、選択可能だが保持履歴には書き込まれません）。残りは内容順に `#1` から連番で、`Turn x Step y` を付けて本文は表示しません。役割は `[user]`、`[assistant]`、`[tool]`、型は `<text>`、`<image>`、`<file>`、`<unknown>`、その他の型名。空の text は `<text>` を出さず、本文のないアシスタントは `<assistant>` を使います。
+- **リスト形式**：`#0` は `Session start [system]`（本文があれば `<text>` 付き、選択可能だが保持履歴には書き込まれません）。残りは内容順に `#1` から連番で、`Turn x Step y` を付けて本文は表示しません。役割は `[user]`、`[assistant]`、`[tool]`、型は `<text>`、`<image>`、`<file>`、`<unknown>`、その他の型名。空の text は `<text>` を出さず、本文のないアシスタントは `<assistant>` を使います。User 項目で `source.kind` が `user` でない場合は末尾に `<kind:<source.kind>>` を付けます（例：`<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **項目の分割**：本文のあるアシスタントは単独の `[assistant] <text>` 項目、ツール呼び出しと結果は単独の `[tool]` 項目にします。本文のないアシスタントではツール項目を `<assistant> [tool]` にします。アシスタント本文とツール項目は別々に選択し、別々に保持または削除します。
-- **プランと置換**：モデルは JSON の保持プランのみを返し、`summary` は Tool 項目だけに許可します。プランと再試行のルールは変わりません。保持する履歴を元の順に組み立て、`<session-history>` で包んだ 1 本のユーザーメッセージとして元の区間を置き換えます。例：
+- **プランと置換**：モデルは JSON の保持プランのみを返し、`summary` は Tool 項目と `<kind:compact-checkpoint>` が付いた User 項目に許可します。プランと再試行のルールは変わりません。保持する履歴を元の順に組み立て、`<session-history>` で包んだ 1 本のユーザーメッセージとして元の区間を置き換えます。例：
   ```text
   Session start #0 [system] <text>
   Turn 1 Step 1 #1 [user] <image> <text>
-  Turn 1 Step 1 #2 [assistant] <text>
-  Turn 1 Step 1 #3 [tool]
-  Turn 1 Step 2 #4 <assistant> [tool]
+  Turn 1 Step 1 #2 [user] <text> <kind:agent-instructions>
+  Turn 1 Step 1 #3 [user] <text> <kind:freehand-like-meter>
+  Turn 1 Step 1 #4 [assistant] <text>
+  Turn 1 Step 1 #5 [tool]
+  Turn 1 Step 2 #6 <assistant> [tool]
   ```
 
 ### 圧縮と設定ページ
