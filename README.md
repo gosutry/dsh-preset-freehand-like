@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | 技能加载 | 无 `skill` 工具；目录给出技能位置，文本文件由 shell 读取 | `tools.skill({ name })` |
 | 运行时依赖 | 不提供 | `tools.load_workspace_dependencies`（仅桌面 profile 且存在 `DSH_PRIMARY_RUNTIME` 时挂载） |
 | 运行时 API 检视 | 不提供 | `tools.cordis_inspect`（只读） |
-| MCP | 只放行匹配 `mcp__<server>__load_tools` 的按需加载器 | 同一加载器可在程序内调用 |
+| MCP | 按服务器的加载模式放行：on-demand 服务器的加载器与加载出的工具放行，eager 服务器整台挡住 | 同一加载器与已加载工具可在程序内调用 |
 | 文件读写/编辑 | 不提供 `read` / `write` / `edit` / `apply_patch`；文本文件操作走 shell | 同左 |
 
 说明：
@@ -151,8 +151,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | 配置路径 | 默认值 | 效果 |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | `null` 时读取官方 minimal 人设前缀；非空字符串时使用该文本 |
-| `gate.allowLoadTools` | `true` | 是否放行匹配规则的 MCP 按需加载器 |
-| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP 加载器工具名匹配正则 |
+| `gate.allowLoadTools` | `true` | 是否放行 on-demand MCP 服务器及其工具 |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP 加载器工具名匹配正则（配置读不到时用于兜底识别 on-demand 服务器） |
 | `skills.enabled` | `true` | 注册技能工具、目录注入与斜杠展开 |
 | `skills.slashInvocation` | `true` | 是否展开 `/skill-name` |
 | `skills.maxDescriptionChars` | `500` | 技能目录中描述的最大字符数（最小 3） |
@@ -170,7 +170,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 两种模式都不提供文本文件读写/编辑工具；读写文件必须通过 shell。
 - 原生模式不暴露 `skill`、`load_workspace_dependencies`、`cordis_inspect`；后两者只在 PTC 模式挂载。
 - `load_workspace_dependencies` 仅在桌面 profile 且 DSH 主运行时环境变量 `DSH_PRIMARY_RUNTIME` 存在时挂载。
-- MCP 只放行匹配 `loaderPattern` 的加载器；其他 MCP 工具会被门禁挡住。
+- MCP 按服务器的加载模式放行：on-demand 服务器的加载器与已加载工具放行，eager 服务器整台挡住；配置读不到时用加载器工具判断 on-demand。
 - 自动压缩默认开启；不需要时可在设置页关闭。
 - 上下文裁剪压缩会重写历史：被模型删掉的事实、约束、工具结果和思考过程不再可见，工具结果还可能被缩短、总结或改写，也可能漏掉重要细节；需要长期保留的约束请写进 `AGENTS.md` 等工作区文件。
 - 裁剪后的消息必须严格小于被替换内容，否则本次压缩失败、不写入替换；自动重试次数用完仍高于触发点时也会报错。

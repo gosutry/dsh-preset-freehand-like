@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add <directorio-del-plugin-o-repositorio>
 | Carga de skills | Sin herramienta `skill`; el catálogo indica la ubicación de la skill y los archivos de texto se leen con shell | `tools.skill({ name })` |
 | Dependencias de ejecución | No se ofrece | `tools.load_workspace_dependencies` (solo se monta en perfil de escritorio y si existe `DSH_PRIMARY_RUNTIME`) |
 | Inspección de API de ejecución | No se ofrece | `tools.cordis_inspect` (solo lectura) |
-| MCP | Solo permite cargadores bajo demanda que coincidan con `mcp__<server>__load_tools` | El mismo cargador puede llamarse dentro de programas |
+| MCP | Permite según el modo de carga de cada servidor: los cargadores y las herramientas cargadas de los servidores on-demand pasan; los servidores eager se bloquean por completo | El mismo cargador y las herramientas cargadas pueden llamarse dentro de programas |
 | Lectura/escritura/edición de archivos | Sin `read` / `write` / `edit` / `apply_patch`; las operaciones de texto pasan por shell | Igual |
 
 Notas:
@@ -151,8 +151,8 @@ Estos ajustes viven en las filas de plugin correspondientes de `cordis.patch.yml
 | Ruta de configuración | Valor predeterminado | Efecto |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | Con `null`, lee el prefijo de persona minimal oficial; una cadena no vacía lo sobrescribe |
-| `gate.allowLoadTools` | `true` | Si se permiten cargadores MCP bajo demanda que coincidan con el patrón |
-| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex de nombres de herramientas de cargador MCP |
+| `gate.allowLoadTools` | `true` | Si se permiten los servidores MCP on-demand y sus herramientas |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex de nombres de herramientas de cargador MCP (respaldo para detectar servidores on-demand cuando la configuración no está disponible) |
 | `skills.enabled` | `true` | Registra la herramienta skill, la inyección de catálogo y la expansión con barra |
 | `skills.slashInvocation` | `true` | Si se expande `/skill-name` |
 | `skills.maxDescriptionChars` | `500` | Máximo de caracteres de descripción en el catálogo de skills (mínimo 3) |
@@ -170,7 +170,7 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 - Ninguno de los modos ofrece herramientas de lectura/escritura/edición de archivos de texto; la E/S de archivos debe pasar por el shell.
 - El modo nativo no expone `skill`, `load_workspace_dependencies` ni `cordis_inspect`; los dos últimos solo se montan en modo PTC.
 - `load_workspace_dependencies` solo se monta en perfil de escritorio cuando existe la variable de entorno de tiempo de ejecución principal de DSH `DSH_PRIMARY_RUNTIME`.
-- MCP solo permite cargadores que coincidan con `loaderPattern`; otras herramientas MCP son bloqueadas por la compuerta.
+- MCP permite según el modo de carga de cada servidor: los cargadores y las herramientas cargadas de los servidores on-demand pasan; los servidores eager se bloquean por completo; cuando la configuración no está disponible, se usa la herramienta de cargador para detectar on-demand.
 - La compactación automática está activada por defecto; desactívala en la página de configuración cuando no sea necesaria.
 - La compactación por poda de contexto reescribe el historial: los hechos, restricciones, resultados de herramientas y razonamientos que el modelo elimina dejan de ser visibles, y los resultados de herramientas también pueden acortarse, resumirse o reescribirse, por lo que pueden perderse detalles importantes; las restricciones que deben persistir deben escribirse en archivos del espacio de trabajo como `AGENTS.md`.
 - El mensaje podado debe ser estrictamente menor que el contenido reemplazado; de lo contrario la compactación falla y no se escribe el reemplazo. La compactación automática también da error si el contexto sigue por encima del punto de disparo tras agotar los reintentos.

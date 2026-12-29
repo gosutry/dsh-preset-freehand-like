@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | スキル読み込み | `skill` ツールなし。カタログがスキルの場所を示し、テキストファイルは shell で読む | `tools.skill({ name })` |
 | ランタイム依存関係 | 提供なし | `tools.load_workspace_dependencies`（デスクトッププロファイルかつ `DSH_PRIMARY_RUNTIME` が存在する場合のみマウント） |
 | ランタイム API 検査 | 提供なし | `tools.cordis_inspect`（読み取り専用） |
-| MCP | `mcp__<server>__load_tools` に一致するオンデマンドローダーのみ許可 | 同じローダーをプログラム内で呼び出し可能 |
+| MCP | 各サーバーの読み込みモードで判定：オンデマンドサーバーはローダーと読み込まれたツールを許可、eager サーバーはまるごとブロック | 同じローダーと読み込まれたツールをプログラム内で呼び出し可能 |
 | ファイル読み書き/編集 | `read` / `write` / `edit` / `apply_patch` なし。テキストファイル操作は shell 経由 | 同上 |
 
 補足：
@@ -151,8 +151,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | 設定パス | 既定値 | 効果 |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | `null` のとき公式 minimal ペルソナプレフィックスを読む。空でない文字列のときそのテキストを使用 |
-| `gate.allowLoadTools` | `true` | パターンに一致する MCP オンデマンドローダーを許可するか |
-| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP ローダーツール名に一致する正規表現 |
+| `gate.allowLoadTools` | `true` | MCP オンデマンドサーバーとそのツールを許可するか |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP ローダーツール名に一致する正規表現（設定が読めないときオンデマンドサーバー判定のフォールバック） |
 | `skills.enabled` | `true` | スキルツールの登録、カタログ注入、スラッシュ展開を有効化 |
 | `skills.slashInvocation` | `true` | `/skill-name` を展開するか |
 | `skills.maxDescriptionChars` | `500` | スキルカタログ内の説明の最大文字数（最小 3） |
@@ -170,7 +170,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 両モードともテキストファイルの読み書き/編集ツールを提供しません。ファイルの読み書きは shell 経由で行う必要があります。
 - ネイティブモードは `skill`、`load_workspace_dependencies`、`cordis_inspect` を公開しません。後者 2 つは PTC モードでのみマウントされます。
 - `load_workspace_dependencies` はデスクトッププロファイルかつ DSH 主ランタイム環境変数 `DSH_PRIMARY_RUNTIME` が存在する場合のみマウントされます。
-- MCP は `loaderPattern` に一致するローダーのみ許可します。その他の MCP ツールはゲートでブロックされます。
+- MCP は各サーバーの読み込みモードで判定します：オンデマンドサーバーはローダーと読み込まれたツールを許可、eager サーバーはまるごとブロック；設定が読めないときはローダーツールの有無でオンデマンドを判定します。
 - 自動圧縮は既定でオンです。不要な場合は設定ページでオフにしてください。
 - コンテキスト剪定圧縮は履歴を書き換えます。モデルが削除した事実、制約、ツール結果、思考過程は見えなくなり、ツール結果も短縮・要約・書き換えされることがあるため、重要な詳細が漏れることもあります。長期的に残したい制約は `AGENTS.md` などのワークスペースファイルに書いてください。
 - 剪定後のメッセージは置換前の内容より厳密に小さくなければならず、そうでない場合は圧縮が失敗し置換は書き込まれません。再試行を使い切ってもトリガー点を上回る場合もエラーになります。

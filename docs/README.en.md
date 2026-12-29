@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add <plugin-directory-or-repository>
 | Skill loading | No `skill` tool; the catalog gives skill locations, text files are read via shell | `tools.skill({ name })` |
 | Runtime dependencies | Not provided | `tools.load_workspace_dependencies` (only mounted on desktop profile when `DSH_PRIMARY_RUNTIME` exists) |
 | Runtime API inspection | Not provided | `tools.cordis_inspect` (read-only) |
-| MCP | Only allows on-demand loaders matching `mcp__<server>__load_tools` | The same loader can be called inside programs |
+| MCP | Allows by each server's loading mode: on-demand servers' loaders and loaded tools pass; eager servers are blocked entirely | The same loader and loaded tools can be called inside programs |
 | File read/write/edit | No `read` / `write` / `edit` / `apply_patch`; text file operations go through the shell | Same |
 
 Notes:
@@ -151,8 +151,8 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | Config path | Default | Effect |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | When `null`, reads the official minimal persona prefix; a non-empty string overrides it |
-| `gate.allowLoadTools` | `true` | Whether to allow MCP on-demand loaders matching the pattern |
-| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex matching MCP loader tool names |
+| `gate.allowLoadTools` | `true` | Whether to allow on-demand MCP servers and their tools |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex matching MCP loader tool names (fallback for detecting on-demand servers when config is unavailable) |
 | `skills.enabled` | `true` | Registers the skill tool, catalog injection, and slash expansion |
 | `skills.slashInvocation` | `true` | Whether to expand `/skill-name` |
 | `skills.maxDescriptionChars` | `500` | Maximum description characters in the skill catalog (minimum 3) |
@@ -170,7 +170,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 - Neither mode provides text file read/write/edit tools; file I/O must go through the shell.
 - Native mode does not expose `skill`, `load_workspace_dependencies`, or `cordis_inspect`; the latter two are mounted only in PTC mode.
 - `load_workspace_dependencies` is mounted only on desktop profile when the DSH primary runtime env var `DSH_PRIMARY_RUNTIME` exists.
-- MCP only allows loaders matching `loaderPattern`; other MCP tools are blocked by the gate.
+- MCP allows by each server's loading mode: on-demand servers' loaders and loaded tools pass; eager servers are blocked entirely; when config is unavailable, the loader tool is used to detect on-demand.
 - Auto compaction is on by default; turn it off in the settings page when not needed.
 - Context-pruning compaction rewrites history: facts, constraints, tool results, and reasoning removed by the model are no longer visible, and tool results may also be shortened, summarized, or rewritten, so important details may be missed; write constraints that must persist into workspace files such as `AGENTS.md`.
 - The pruned message must be strictly smaller than the replaced content, otherwise compaction fails and no replacement is written; automatic compaction also errors when the context is still above the trigger point after retries are exhausted.

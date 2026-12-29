@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add <Plugin-Verzeichnis-oder-Repository>
 | Skill-Laden | Kein `skill`-Werkzeug; der Katalog nennt Skill-Pfade, Textdateien werden per Shell gelesen | `tools.skill({ name })` |
 | Laufzeitabhängigkeiten | Nicht verfügbar | `tools.load_workspace_dependencies` (nur im Desktop-Profil gemountet, wenn `DSH_PRIMARY_RUNTIME` existiert) |
 | Laufzeit-API-Inspektion | Nicht verfügbar | `tools.cordis_inspect` (schreibgeschützt) |
-| MCP | Nur bedarfsgesteuerte Loader passend zu `mcp__<server>__load_tools` werden zugelassen | Derselbe Loader ist im Programm aufrufbar |
+| MCP | Zulassung nach dem Lademodus des jeweiligen Servers: Loader und geladene Werkzeuge von On-Demand-Servern werden zugelassen; Eager-Server werden vollständig blockiert | Derselbe Loader und geladene Werkzeuge sind im Programm aufrufbar |
 | Datei lesen/schreiben/bearbeiten | Kein `read` / `write` / `edit` / `apply_patch`; Textdateioperationen laufen über die Shell | Ebenso |
 
 Hinweise:
@@ -151,8 +151,8 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | Konfigurationspfad | Standard | Wirkung |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | Bei `null` wird das offizielle Minimal-Persona-Präfix gelesen; eine nicht leere Zeichenkette überschreibt es |
-| `gate.allowLoadTools` | `true` | Ob MCP-Bedarfslader mit passendem Muster zugelassen werden |
-| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex für MCP-Loader-Werkzeugnamen |
+| `gate.allowLoadTools` | `true` | Ob On-Demand-MCP-Server und ihre Werkzeuge zugelassen werden |
+| `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex für MCP-Loader-Werkzeugnamen (Rückfall, um On-Demand-Server zu erkennen, wenn die Konfiguration nicht verfügbar ist) |
 | `skills.enabled` | `true` | Registriert Skill-Werkzeug, Kataloginjektion und Slash-Expansion |
 | `skills.slashInvocation` | `true` | Ob `/skill-name` expandiert wird |
 | `skills.maxDescriptionChars` | `500` | Maximale Zeichenzahl der Beschreibung im Skill-Katalog (Minimum 3) |
@@ -170,7 +170,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 - Keiner der Modi bietet Werkzeuge zum Lesen/Schreiben/Bearbeiten von Textdateien; Datei-E/A muss über die Shell erfolgen.
 - Der native Modus stellt `skill`, `load_workspace_dependencies` und `cordis_inspect` nicht bereit; die letzten beiden werden nur im PTC-Modus gemountet.
 - `load_workspace_dependencies` wird nur im Desktop-Profil gemountet, wenn die DSH-Primärlaufzeit-Umgebungsvariable `DSH_PRIMARY_RUNTIME` existiert.
-- MCP lässt nur Loader passend zu `loaderPattern` zu; andere MCP-Werkzeuge werden vom Gate blockiert.
+- MCP lässt nach dem Lademodus des jeweiligen Servers zu: Loader und geladene Werkzeuge von On-Demand-Servern werden zugelassen; Eager-Server werden vollständig blockiert; wenn die Konfiguration nicht verfügbar ist, dient das Loader-Werkzeug zur Erkennung von On-Demand.
 - Automatische Komprimierung ist standardmäßig an; bei Bedarf auf der Einstellungsseite deaktivieren.
 - Die Komprimierung durch Kontext-Pruning schreibt den Verlauf um: Vom Modell gelöschte Fakten, Einschränkungen, Werkzeugergebnisse und Denkprozesse sind nicht mehr sichtbar, und Werkzeugergebnisse können auch gekürzt, zusammengefasst oder umgeschrieben werden, sodass wichtige Details verloren gehen können; Einschränkungen, die dauerhaft bleiben müssen, gehören in Arbeitsbereichsdateien wie `AGENTS.md`.
 - Die gekürzte Nachricht muss strikt kleiner als der ersetzte Inhalt sein, sonst schlägt die Komprimierung fehl und es wird keine Ersetzung geschrieben; auch nach Ausschöpfen der Wiederholungen meldet die automatische Komprimierung einen Fehler, wenn der Kontext weiter über dem Auslösepunkt liegt.
