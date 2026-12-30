@@ -9,6 +9,10 @@ Plugin de preset de agente mínimo para DeepSeek Harness (DSH). Al activarlo, la
 
 Ambos presets incluyen un prompt de sistema controlado, catálogo de skills, medidor de tokens, registros completos de salida de herramientas, compactación por poda de contexto (CONTEXT PRUNING), una página de configuración de compactación y limpieza de registros.
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> Fuente de inspiración: <https://github.com/microsoft/FreeHand>
+
 Requiere DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
 ## Instalación y activación
@@ -291,4 +295,3 @@ Los campos de compactación de la fila `freehand-like-settings` (`auto`, `thresh
 ## License
 
 MIT
-

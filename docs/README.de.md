@@ -9,6 +9,10 @@ Ein minimales Agent-Preset-Plugin für DeepSeek Harness (DSH). Nach der Aktivier
 
 Beide Presets enthalten einen kontrollierten System-Prompt, einen Skill-Katalog, einen Token-Meter, vollständige Werkzeug-Ausgabeprotokolle, Komprimierung durch Kontext-Pruning (CONTEXT PRUNING), eine Einstellungsseite für die Komprimierung und eine Protokollbereinigung.
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> Inspirationsquelle: <https://github.com/microsoft/FreeHand>
+
 Erfordert DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
 ## Installation und Aktivierung
@@ -291,5 +295,3 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 ## License
 
 MIT
-
-

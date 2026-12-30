@@ -9,6 +9,10 @@ DeepSeek Harness（DSH）向けの最小構成 Agent プリセットプラグイ
 
 両プリセットには、制御されたシステムプロンプト、スキルカタログ、トークン水位、完全なツール出力ログ、コンテキスト剪定圧縮（CONTEXT PRUNING）、圧縮設定ページ、ログのクリーンアップが含まれます。
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> 着想元：<https://github.com/microsoft/FreeHand>
+
 対応 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
 
 ## インストールと有効化
@@ -291,5 +295,3 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 ## License
 
 MIT
-
-

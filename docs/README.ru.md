@@ -9,6 +9,10 @@
 
 Оба пресета включают управляемый системный промпт, каталог skills, счётчик токенов, полные журналы вывода инструментов, сжатие с обрезкой контекста (CONTEXT PRUNING), страницу настроек сжатия и очистку журналов.
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> Источник вдохновения: <https://github.com/microsoft/FreeHand>
+
 Требуется DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
 ## Установка и включение
@@ -291,4 +295,3 @@ Backend-API страницы настроек:
 ## License
 
 MIT
-

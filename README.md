@@ -9,6 +9,10 @@ DeepSeek Harness（DSH）的极简 Agent 预设插件。启用后，新建会话
 
 两个预设都附带受控系统提示词、技能目录、token 水位、完整工具输出日志、上下文裁剪式压缩（CONTEXT PRUNING）、压缩设置页和日志清理。
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> 灵感上游：<https://github.com/microsoft/FreeHand>
+
 适用 DSH：`>=0.3.0-rc.2 <1.0.0-0`。
 
 ## 安装与启用
@@ -291,5 +295,3 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 ## License
 
 MIT
-
-

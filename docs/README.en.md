@@ -9,6 +9,10 @@ A minimal Agent preset plugin for DeepSeek Harness (DSH). Once enabled, new sess
 
 Both presets include a controlled system prompt, skill catalog, token meter, full tool output logs, context-pruning compaction (CONTEXT PRUNING), a compaction settings page, and log cleanup.
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+> Upstream inspiration: <https://github.com/microsoft/FreeHand>
+
 Requires DSH: `>=0.3.0-rc.2 <1.0.0-0`.
 
 ## Installation and enablement
@@ -291,4 +295,3 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 ## License
 
 MIT
-
