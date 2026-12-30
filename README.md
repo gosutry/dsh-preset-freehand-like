@@ -34,13 +34,13 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | 技能加载 | 无 `skill` 工具；目录给出技能位置，文本文件由 shell 读取 | `tools.skill({ name })` |
 | 运行时依赖 | 不提供 | `tools.load_workspace_dependencies`（仅桌面 profile 且存在 `DSH_PRIMARY_RUNTIME` 时挂载） |
 | 运行时 API 检视 | 不提供 | `tools.cordis_inspect`（只读） |
-| MCP | 按服务器的加载模式放行：on-demand 服务器的加载器与加载出的工具放行，eager 服务器整台挡住 | 同一加载器与已加载工具可在程序内调用 |
+| MCP | 按设置页两个开关放行：eager 服务器（全量类）与 on-demand 服务器（加载类）可分别开关，默认都放行；关掉加载类时已加载工具一并收回 | 同一加载器与已加载工具可在程序内调用 |
 | 文件读写/编辑 | 不提供 `read` / `write` / `edit` / `apply_patch`；文本文件操作走 shell | 同左 |
 
 说明：
 
 - 两条模式只启用 `tool-fs` 的 `readImage`，所以图片可以读，文本文件读写必须走 shell。
-- 顶层 profile 已注册的 shell 工具会按实际注册名识别并合并进白名单，不依赖写死工具名。
+- 顶层 profile 与当前 preset 作用域内已注册的 shell 工具会按实际注册名识别并合并进白名单。
 - PTC 模式下，模型只看到 `run_code`；其他能力只在程序内作为 `tools.*` 绑定出现。
 
 ### 系统提示词
@@ -48,12 +48,12 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 默认读取 DSH 官方 minimal 预设中的人设前缀（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` 或 `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - 可用插件配置 `prompt.basePrompt` 覆盖为固定文本。
 - 关闭宿主默认的 runtime-context 系统段注入。
-- 系统提示词组装时只保留：人设前缀（只出现一次）、`behavior:progress-updates`（宿主提供该插件时）、`tools:sdk`（PTC 工具签名）、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、`mcp:<server>:tools`（按需 MCP 说明）。其他插件注入的额外系统提示段会被丢弃，包括宿主工具自带的 `tool:bash`、`tool:jobs` 等 guidance 段。
+- 系统提示词组装时只保留：人设前缀（只出现一次）、`behavior:progress-updates`（宿主提供该插件时）、`tools:sdk`（PTC 工具签名）、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）。其他额外系统提示段收进 `<tool-contract>`。
 
 ### 工具契约 `<tool-contract>`
 
-- 原生模式：模型看到的工具定义中，顶层 `description` 和参数里的 `description` 注解被剥掉；类型、`required`、`enum`、`const`、`default`、`examples` 保留。工具与参数说明改由一条 `<tool-contract>` 用户消息提供；该消息不重复注入 `default`/`examples`。
-- PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名（不保留官方 `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` 等声明，运行时不依赖这些类型）；`run_code` 自身的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例放在 `<tool-contract>` 消息里。
+- 原生模式：模型看到的工具定义去掉 `description`，其余 schema 保留；工具与参数说明、行为提示由 `<tool-contract>` 提供。
+- PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名；`run_code` 的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例、行为提示放 `<tool-contract>`。
 - 工具集合变化时，契约消息会带替换说明重新发布；工具被移除时发布失效说明；压缩把旧契约消息遮蔽后，下一步按当前工具快照重新建立。
 - 契约内容用 SHA-256 摘要去重，内容未变时不重复注入。
 
@@ -105,6 +105,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - **裁剪范围与输入**：从第一条非系统消息到近期保留尾部前；初始 system 不进范围，不拆工具调用/结果，至少保留最新一条。输入为系统消息、请求工具定义和被裁区间的原始消息，末尾追加裁剪指令。
 - **清单格式**：`#0` 是 `Session start [system]`（有正文时带 `<text>`，可选择但不会写入保留历史）；之后按内容顺序连续编号 `#1`、`#2`…，每项标 `Turn x Step y`，不显示正文。角色用 `[user]`、`[assistant]`、`[tool]`；类型用 `<text>`、`<image>`、`<file>`、`<unknown>`、其他类型名；空文本不输出 `<text>`；助手无内容用 `<assistant>`；User 项若带有 `source.kind` 且不是 `user`，末尾追加 `<kind:<source.kind>>`（如 `<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **条目拆分**：有文字的助手是单独的 `[assistant] <text>` 项，工具调用和结果合成单独的 `[tool]` 项；助手无文字时工具项为 `<assistant> [tool]`。助手文字项和工具项分开选择、分开删留。
+- **提示词导引**：编号只是可选项序号，用 Turn/Step 对应消息轮步；删除只限过期、重复或被取代的内容；仍相关的工具结果要保留，长的可用 `summary` 压缩。
 - **计划与替换**：模型只输出 JSON 保留计划，`summary` 仅允许用于 Tool 项和带 `<kind:compact-checkpoint>` 的 User 项；计划与重试规则不变。按原顺序拼回保留历史，用 `<session-history>` 包成一条用户消息替换原区间。示例：
   ```text
   Session start #0 [system] <text>
@@ -182,8 +183,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 输出日志会持续占用磁盘，需在设置页手动清理；活动日志无法删除。
 - `prompt.basePrompt` 为 `null` 时依赖官方 minimal 预设；如果宿主没有 `@deepseek-ai/dsh-web-app` 或 `@deepseek-ai/dsh-sdk-preset`，且未显式配置 `basePrompt`，插件会加载失败。
 - PTC 模式依赖官方 `PtcToolRegistry` 的入口结构；上游结构变化时，插件会在激活阶段直接报错，而不是静默降级。
-- 提示词白名单会过滤宿主工具独立的 guidance 段（`tool:bash`、`tool:jobs` 等）；工具自身描述仍由紧凑定义和 `<tool-contract>` 提供，但对应行为提示不会进入系统提示词。
-- 预算预览直接使用模型返回的 `defaultMaxTokens`；引擎在 `defaultMaxTokens` 缺失或为 0 时回退 `floor(窗口 / 3)`，两者可能显示不同触发点。
+- 宿主工具独立的行为提示收进 `<tool-contract>`。
+- 预算预览用模型 `defaultMaxTokens`；引擎的输出预留优先取请求头 `maxTokens`，两者不一致时触发点会不同。
 - 设置页按 Schemastery schema 提交，插件运行时会再按更严格规则校验；手工 patch 写出不合法组合时，`/state` 不回报运行时的 `validationError`，页面可能显示已保存而引擎沿用旧配置。
 - 门禁在 `tools/change` 刷新失败时会先释放旧限制并只记录警告；若宿主或自定义插件导致刷新失败，该 agent 可能暂时不受白名单约束。
 - `jobs` 服务重载后，输出日志闭包中的 `disposed` 不会复位，后续日志可能停止记录；重载插件或重启宿主可恢复。
@@ -195,7 +196,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - `cordis.patch.yml` 插入两行：`preset-freehand-like`（设置服务、HTTP 路由、原生/PTC 预设注册）与 `freehand-like-settings`（只承载 Web 设置页 UI 行策略）。
 - `lib/preset.js` 的 `FreehandLikePreset` 在初始化时：
-  1. 安装 shell 注册观察器；
+  1. 安装 shell 注册观察器与系统提示段观察器；
   2. 挂载设置服务；
   3. 注册原生预设；
   4. 通过 `derivePtcPlugins` 把基础插件表中的原生根注册表替换为 `ptc-registry`，再追加 PTC 专属插件（`workspace-dependencies`、`tool-cordis`）；
@@ -207,21 +208,22 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - `lib/prompt.js` 通过 `createRequire` / `import.meta.resolve` 定位并解析官方 minimal 预设 YAML，提取 `persona.config.prefix`。
 - 调用 `systemPrompt.suppressRuntimeContext()` 关闭宿主 runtime-context 系统段。
-- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）、匹配 `^mcp:.+:tools$` 的段；人设前缀只保留一份并强制替换为解析出的文本。
+- 在 `system-prompt/assemble` 上以 prepend 优先级过滤 section：只保留 `deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（仅 PTC，去掉含 present 的句子）；人设前缀只保留一份并强制替换为解析出的文本。
 
 ### 工具门禁
 
-- `lib/shell-registry.js` 包装 `tools.register`，记录依赖 `shell` / `terminals` 服务的条目实际注册的工具名，并按 Cordis scope 分组；顶层名与 scope 链取并集。
+- `lib/shell-registry.js` 包装 `tools.register` 与 `systemPrompt.section`：记录 shell 工具实际注册名（按 Cordis scope 分组，顶层名与 scope 链取并集），并记录 `tool:*` / `mcp:<server>:tools` 行为提示段的归属与文本。
+- `lib/mcp-modes.js` 读取 MCP 服务器的 eager/on-demand 模式（配置行 `toolLoading`，其次 `mcpManager`）与设置页两个放行开关；门禁和原生/PTC 根注册表共用这套判定。
 - `lib/gate.js` 从预设 Loader 树推导基础工具：`tool-fs` 配置对应的工具、jobs 三个工具、skills 的 `skill`、`workspace-dependencies` 的 `load_workspace_dependencies`、`tool-cordis` 的 `cordis_inspect`。
-- 每次 `agent/created` 和 `tools/change` 时，对当前预设作用域的 agent 计算白名单并调用 `agent.ctx.tools.restrict({ allow })`；创建时严格失败回滚，工具变化时非严格重试 3 次。
+- 每次 `agent/created` 和 `tools/change` 时，对当前预设作用域的 agent 计算白名单并调用 `agent.ctx.tools.restrict({ allow })`；创建时严格失败回滚，工具变化时非严格重试 3 次；并订阅 `freehandLikeSettings`，设置变更时重算限制。
 - 原生模式通过 `NATIVE_BLOCKED_TOOLS` 排除 `skill`、`load_workspace_dependencies`、`cordis_inspect`。
 
 ### 紧凑工具定义与工具契约
 
-- `lib/ptc-sdk.js`：用官方 `renderToolsSdk` 取固定开头，在官方输出的 TypeScript 声明围栏处截断；自行渲染紧凑的 JSON Schema → TypeScript 类型签名；同时生成工具/参数注释文本。
-- `lib/ptc-registry.js`：继承官方 `PtcToolRegistry`，替换模型可见的 `run_code` 入口为空描述、无参数描述；`renderSdk` 返回紧凑签名，并把同一次 bindings 快照的注释存入 per-agent snapshot。
-- `lib/native-registry.js`：继承官方 `NativeToolRegistry`，对模型可见定义做 `description: ''` 与递归剥离 schema `description`；执行回调保持原定义不变，生成契约快照时通过 `origin` 链或同名加参数结构校验找回原始定义并回填描述。
-- `lib/tool-contract.js`：在 `agent/pre-step` 读取同一步的快照，若摘要与当前可见契约不同，追加 `<tool-contract>` 用户消息；支持替换通知、失效通知，并结合 `session.surface.replaceGeneration` 在压缩/替换后重新发布。
+- `lib/ptc-sdk.js`：用官方 `renderToolsSdk` 取固定开头，在官方输出的 TypeScript 声明围栏处截断；自行渲染紧凑的 JSON Schema → TypeScript 类型签名；同时生成工具/参数注释与行为提示（`- guidance:` 条目）文本。
+- `lib/ptc-registry.js`：继承官方 `PtcToolRegistry`，替换模型可见的 `run_code` 入口为空描述、无参数描述；`renderSdk` 返回紧凑签名，并把同一次 bindings 快照的注释存入 per-agent snapshot；`bindings` / `declaredBindings` 按 MCP 开关过滤，`system-prompt/assemble` 后用本次实际 sections 重建契约快照。
+- `lib/native-registry.js`：继承官方 `NativeToolRegistry`，对模型可见定义做 `description: ''` 与递归剥离 schema `description`，并按 MCP 开关过滤 `get` / `getAll`；执行回调保持原定义不变，在 `system-prompt/assemble` 阶段通过 `origin` 链或同名加参数结构校验找回原始定义并生成契约快照（含行为提示，section 名 `tools:native`）。
+- `lib/tool-contract.js`：在 `agent/pre-step` 读取同一步的快照，若摘要与当前可见契约不同，追加 `<tool-contract>` 用户消息；支持替换通知、失效通知，并结合 `session.surface.replaceGeneration` 在压缩/替换后重新发布（PTC section 名 `tools:sdk`，原生 `tools:native`）。
 
 ### 技能
 
@@ -249,11 +251,11 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - `lib/compaction.js` 继承官方 `BasicCompactionEngine`，只用 `super(ctx, { auto: true })` 注册自动监听；压力策略、裁剪输入、裁剪指令、替换框架与手动事务均由插件接管。自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制，`compactNow` 不受自动开关限制。
 - 自动路径只处理 `pressure` 与 `context-overflow` 两种触发；触发前若宿主提供 `toolResultPruner`，先裁剪旧工具结果并重新测量，仍达触发点才选区间裁剪。手动 `/compact` 选择整段可压缩区间（保留 0），在维护事务中执行。
 - `lib/compaction-config.js` 按目标模型窗口与输出预留计算默认触发点、安全余量、摘要上限与保留量，并合并全局/按模型覆盖；保留量按触发点换算（`floor(触发点 × retainRatio)`）且必须小于触发点。命中模型方案卡时，摘要模型留空使用卡片模型；未命中方案卡时才回退到全局显式摘要模型。
-- `lib/compaction.js` 在 `summarize()` 内构建可选项索引、校验计划并在本次压缩内按 `planRetries` 重试，再由插件按原消息拼装历史；`lib/compaction-plan.js` 负责索引、计划解析/校验与历史拼装；`lib/compaction-prompt.js` 提供计划裁剪提示词与 `<session-history>` 包裹；`lib/compaction-messages.js` 重建裁剪输入并解析摘要目标；`lib/compaction-transaction.js` 负责选区、锁、事务提交/回滚与 flush，替换消息是带 `compactCheckpointSource` 的用户消息，并校验裁剪后严格变小。 压缩请求沿用最近请求头的 `reasoningEffort`（有则带），保持与正常请求的缓存前缀一致。
+- `lib/compaction.js` 在 `summarize()` 内构建可选项索引、校验计划并在本次压缩内按 `planRetries` 重试，再由插件按原消息拼装历史；`lib/compaction-plan.js` 负责索引、计划解析/校验与历史拼装；`lib/compaction-prompt.js` 提供计划裁剪提示词（含编号/轮步说明、工具结果保留与 `summary` 压缩导引）与 `<session-history>` 包裹；`lib/compaction-messages.js` 重建裁剪输入并解析摘要目标；`lib/compaction-transaction.js` 负责选区、锁、事务提交/回滚与 flush，替换消息是带 `compactCheckpointSource` 的用户消息，并校验裁剪后严格变小。压缩请求沿用最近请求头的 `reasoningEffort`（有则带），保持与正常请求的缓存前缀一致。
 - `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时默认为 `true`。插件不再用宿主 `BasicCompactionEngine` 的 `0.8 / 65536 / 0.16` 默认值解析压缩参数。
-- `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
+- `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、MCP 开关查询（`getMcpPolicy`）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
 - `lib/settings-route.js` 挂载 `/freehand-like-settings` 前缀路由；POST 清理日志检查 `Sec-Fetch-Site` 与 `Origin`/`Host` 同源。
-- `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，使用 React 或原生 DOM 回退渲染预算条、模型覆盖卡、校验提示和清理确认框。
+- `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，用 React 渲染预算条、模型覆盖卡、校验提示和清理确认框（缺少 React 时设置页不注册）。
 - `locale/*.json`、`locale/preset/*.json`、`locale/settings/*.json` 与 `client.js` 内置文案覆盖 8 种语言：`zh`、`en`、`ja`、`de`、`fr`、`es`、`pt`、`ru`。
 
 ### 文件结构
@@ -266,10 +268,11 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `lib/preset-agents.js` | preset scope 归属与存活 agent 辅助 |
 | `lib/prompt.js` | 官方 minimal 人设解析与系统提示词过滤 |
 | `lib/gate.js` | 工具白名单与 `tools.restrict` 刷新 |
-| `lib/shell-registry.js` | 观察 shell/terminals 工具实际注册名 |
-| `lib/native-registry.js` | 原生紧凑工具注册表 |
-| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC 紧凑注册表、SDK 签名与契约渲染 |
-| `lib/tool-contract.js` | `<tool-contract>` 上下文注入与报旧 |
+| `lib/mcp-modes.js` | MCP 加载模式与放行开关判定 |
+| `lib/shell-registry.js` | 观察 shell 工具注册名与行为提示段归属 |
+| `lib/native-registry.js` | 原生紧凑工具注册表与契约快照 |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC 紧凑注册表、SDK 签名与契约（含行为提示）渲染 |
+| `lib/tool-contract.js` | `<tool-contract>` 上下文注入与报旧（PTC `tools:sdk` / 原生 `tools:native`） |
 | `lib/skills.js` / `lib/skill-tool.js` | 技能目录、斜杠调用、`skill` 工具 |
 | `lib/meter.js` | token 水位注入与晚到 runtime-context 处理 |
 | `lib/output-log.js` | 完整工具输出日志与结果提示 |

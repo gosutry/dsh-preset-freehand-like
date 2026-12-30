@@ -34,13 +34,13 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | スキル読み込み | `skill` ツールなし。カタログがスキルの場所を示し、テキストファイルは shell で読む | `tools.skill({ name })` |
 | ランタイム依存関係 | 提供なし | `tools.load_workspace_dependencies`（デスクトッププロファイルかつ `DSH_PRIMARY_RUNTIME` が存在する場合のみマウント） |
 | ランタイム API 検査 | 提供なし | `tools.cordis_inspect`（読み取り専用） |
-| MCP | 各サーバーの読み込みモードで判定：オンデマンドサーバーはローダーと読み込まれたツールを許可、eager サーバーはまるごとブロック | 同じローダーと読み込まれたツールをプログラム内で呼び出し可能 |
+| MCP | 設定ページの 2 つのスイッチで判定：eager サーバーとオンデマンドサーバーを個別にオン／オフでき、既定ではどちらも許可。オンデマンドをオフにすると読み込まれたツールも撤回 | 同じローダーと読み込まれたツールをプログラム内で呼び出し可能 |
 | ファイル読み書き/編集 | `read` / `write` / `edit` / `apply_patch` なし。テキストファイル操作は shell 経由 | 同上 |
 
 補足：
 
 - 両モードとも `tool-fs` では `readImage` のみ有効なので、画像は読めますが、テキストファイルの読み書きは shell 経由で行います。
-- トップレベルプロファイルで既に登録されている shell ツールは、実際の登録名で認識され、ホワイトリストに統合されます。ツール名をハードコードしません。
+- トップレベルプロファイルおよび現在のプリセットスコープで登録されている shell ツールは、実際の登録名で認識され、ホワイトリストに統合されます。
 - PTC モードでは、モデルから見えるのは `run_code` のみです。その他の機能はプログラム内の `tools.*` バインディングとしてのみ現れます。
 
 ### システムプロンプト
@@ -48,12 +48,12 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 既定では、DSH 公式 minimal プリセットのペルソナプレフィックスを読み込みます（`@deepseek-ai/dsh-web-app/presets/minimal.patch.yml` または `@deepseek-ai/dsh-sdk-preset/presets/minimal.patch.yml`）。
 - プラグイン設定 `prompt.basePrompt` で固定テキストに上書きできます。
 - ホスト既定の runtime-context システムセクション注入を無効にします。
-- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`behavior:progress-updates`（ホストが当該プラグインを提供する場合）、`tools:sdk`（PTC のツール署名）、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`mcp:<server>:tools`（オンデマンド MCP 説明）だけを残します。他のプラグインが注入した追加のシステムプロンプトセクションは破棄され、ホストツールが提供する `tool:bash` や `tool:jobs` などの独立した guidance セクションも含まれます。
+- システムプロンプト組み立て時には、ペルソナプレフィックス（1 回のみ）、`behavior:progress-updates`（ホストが当該プラグインを提供する場合）、`tools:sdk`（PTC のツール署名）、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）だけを残します。その他の追加システムプロンプトセクションは `<tool-contract>` に入ります。
 
 ### ツール契約 `<tool-contract>`
 
-- ネイティブモード：モデルに見えるツール定義から、トップレベルの `description` とパラメータ内の `description` 注釈を剥がします。型、`required`、`enum`、`const`、`default`、`examples` は保持します。ツールとパラメータの説明は `<tool-contract>` ユーザーメッセージで提供します。このメッセージは `default`/`examples` を重複して注入しません。
-- PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します（公式の `ToolArgsMap`/`ToolOutputMap`/`Image`/`ToolCallError` 宣言は保持せず、実行時にこれらの型へ依存しません）。`run_code` 自体の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例は `<tool-contract>` メッセージに置きます。
+- ネイティブモード：モデルに見えるツール定義から `description` を外し、その他の schema は保持します。ツールとパラメータの説明および動作指針は `<tool-contract>` で提供します。
+- PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します。`run_code` の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例・動作指針は `<tool-contract>` に置きます。
 - ツール集合が変わると、契約メッセージは置換通知付きで再発行されます。ツールが削除されると失効通知を発行します。圧縮で古い契約メッセージが隠された場合、次のステップで現在のツールスナップショットから再構築されます。
 - 契約内容は SHA-256 ダイジェストで重複排除され、内容が変わらなければ再注入されません。
 
@@ -105,6 +105,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - **範囲と入力**：最初のシステム以外のメッセージから、保持する直近テールの手前まで。先頭のシステムメッセージは含まれず、ツール呼び出しと結果の組は分割せず、少なくとも最新のメッセージを 1 件残します。入力はシステムメッセージ、リクエストのツール定義、範囲内の元のメッセージに、末尾の剪定指示を加えたものです。
 - **リスト形式**：`#0` は `Session start [system]`（本文があれば `<text>` 付き、選択可能だが保持履歴には書き込まれません）。残りは内容順に `#1` から連番で、`Turn x Step y` を付けて本文は表示しません。役割は `[user]`、`[assistant]`、`[tool]`、型は `<text>`、`<image>`、`<file>`、`<unknown>`、その他の型名。空の text は `<text>` を出さず、本文のないアシスタントは `<assistant>` を使います。User 項目で `source.kind` が `user` でない場合は末尾に `<kind:<source.kind>>` を付けます（例：`<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **項目の分割**：本文のあるアシスタントは単独の `[assistant] <text>` 項目、ツール呼び出しと結果は単独の `[tool]` 項目にします。本文のないアシスタントではツール項目を `<assistant> [tool]` にします。アシスタント本文とツール項目は別々に選択し、別々に保持または削除します。
+- **プロンプトの指針**：番号は選択可能項目の番号にすぎず、Turn/Step がメッセージのステップに対応します。削除は古くなった・重複した・置き換えられた内容に限ります。まだ関連するツール結果は保持し、長いものは `summary` で圧縮できます。
 - **プランと置換**：モデルは JSON の保持プランのみを返し、`summary` は Tool 項目と `<kind:compact-checkpoint>` が付いた User 項目に許可します。プランと再試行のルールは変わりません。保持する履歴を元の順に組み立て、`<session-history>` で包んだ 1 本のユーザーメッセージとして元の区間を置き換えます。例：
   ```text
   Session start #0 [system] <text>
@@ -182,8 +183,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 出力ログはディスクを消費し続けます。設定ページで手動クリーンアップしてください。アクティブログは削除できません。
 - `prompt.basePrompt` が `null` の場合、公式 minimal プリセットに依存します。ホストに `@deepseek-ai/dsh-web-app` または `@deepseek-ai/dsh-sdk-preset` がなく、`basePrompt` も明示設定されていない場合、プラグインの読み込みは失敗します。
 - PTC モードは公式 `PtcToolRegistry` のエントリ構造に依存します。上流の構造が変わった場合、プラグインは黙って縮退せず、有効化段階でエラーを出します。
-- プロンプトのホワイトリストはホストツールの独立した guidance セクション（`tool:bash`、`tool:jobs` など）を除外します。ツール説明はコンパクト定義と `<tool-contract>` から提供されますが、対応する動作指針はシステムプロンプトに入りません。
-- 予算プレビューはモデルの `defaultMaxTokens` をそのまま使用します。エンジンは `defaultMaxTokens` が欠落または 0 のとき `floor(ウィンドウ / 3)` にフォールバックするため、表示されるトリガーポイントが異なる場合があります。
+- ホストツールの独立した動作指針は `<tool-contract>` に入ります。
+- 予算プレビューはモデルの `defaultMaxTokens` を使用します。エンジンの出力予約はリクエストヘッダーの `maxTokens` を優先するため、両者が異なるとトリガーポイントが変わります。
 - 設定ページは Schemastery schema で送信し、プラグイン実行時にさらに厳格な規則で再検証します。手動パッチで不正な組み合わせを書いた場合、`/state` は実行時の `validationError` を返さないため、ページ上では保存済みでもエンジンは旧設定を維持することがあります。
 - `tools/change` 時のゲート更新に失敗すると、先に旧制限を解放して警告ログだけを記録します。ホストやカスタムプラグインが更新失敗を引き起こした場合、その agent は一時的にホワイトリスト制約を受けない可能性があります。
 - `jobs` サービスを再読み込みすると、出力ログのクロージャ内の `disposed` がリセットされず、以降のログ出力が停止することがあります。プラグイン再読み込みまたはホスト再起動で復旧します。
@@ -195,7 +196,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - `cordis.patch.yml` は `preset-freehand-like`（設定サービス、HTTP ルート、ネイティブ/PTC プリセット登録）と `freehand-like-settings`（Web 設定ページ UI 行ポリシーのみ）の 2 行を挿入します。
 - `lib/preset.js` の `FreehandLikePreset` は初期化時に：
-  1. shell 登録オブザーバーをインストール；
+  1. shell 登録オブザーバーとシステムプロンプトセクションのオブザーバーをインストール；
   2. 設定サービスをマウント；
   3. ネイティブプリセットを登録；
   4. `derivePtcPlugins` でベースプラグインテーブルのネイティブルートレジストリを `ptc-registry` に置換し、PTC 専用プラグイン（`workspace-dependencies`、`tool-cordis`）を追加；
@@ -207,21 +208,22 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - `lib/prompt.js` は `createRequire` / `import.meta.resolve` で公式 minimal プリセット YAML を特定・解析し、`persona.config.prefix` を抽出します。
 - `systemPrompt.suppressRuntimeContext()` を呼び出し、ホストの runtime-context システムセクションを無効にします。
-- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）、`^mcp:.+:tools$` に一致するセクションだけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
+- `system-prompt/assemble` に prepend 優先度でフックし、`deployment:persona-prefix`、`behavior:progress-updates`、`tools:sdk`、`ui:deliverable-file-references`（PTC のみ、present を含む文は除去）だけを残します。ペルソナプレフィックスは 1 つに保ち、解析したテキストへ強制置換します。
 
 ### ツールゲート
 
-- `lib/shell-registry.js` は `tools.register` をラップし、`shell` / `terminals` サービスに依存するエントリが実際に登録したツール名を記録し、Cordis scope ごとにグループ化します。トップレベル名と scope チェーンを統合します。
+- `lib/shell-registry.js` は `tools.register` と `systemPrompt.section` をラップします：実際に登録された shell ツール名（Cordis scope ごとにグループ化し、トップレベル名と scope チェーンを統合）と、`tool:*` / `mcp:<server>:tools` 動作指針セクションの帰属・テキストを記録します。
+- `lib/mcp-modes.js` は MCP サーバーの eager/on-demand モード（設定行の `toolLoading`、次に `mcpManager`）と設定ページの 2 つのスイッチを読み取ります。ゲートとネイティブ/PTC ルートレジストリはこの判定を共有します。
 - `lib/gate.js` はプリセット Loader ツリーから基本ツールを導出します：`tool-fs` 設定に対応するツール、jobs の 3 ツール、skills の `skill`、`workspace-dependencies` の `load_workspace_dependencies`、`tool-cordis` の `cordis_inspect`。
-- `agent/created` と `tools/change` のたびに、現在のプリセット scope の agent に対してホワイトリストを計算し、`agent.ctx.tools.restrict({ allow })` を呼び出します。作成時は厳格に失敗ロールバック、ツール変更時は非厳格で 3 回再試行します。
+- `agent/created` と `tools/change` のたびに、現在のプリセット scope の agent に対してホワイトリストを計算し、`agent.ctx.tools.restrict({ allow })` を呼び出します。作成時は厳格に失敗ロールバック、ツール変更時は非厳格で 3 回再試行します。また `freehandLikeSettings` を購読し、設定変更時には再計算します。
 - ネイティブモードは `NATIVE_BLOCKED_TOOLS` で `skill`、`load_workspace_dependencies`、`cordis_inspect` を除外します。
 
 ### コンパクトなツール定義とツール契約
 
-- `lib/ptc-sdk.js`：公式 `renderToolsSdk` の固定冒頭を取得し、TypeScript 宣言フェンスで切り取ります。コンパクトな JSON Schema → TypeScript 型署名を自前で描画し、ツール/パラメータ注釈テキストも生成します。
-- `lib/ptc-registry.js`：公式 `PtcToolRegistry` を継承し、モデルに見える `run_code` エントリを空の説明・パラメータ説明なしに置換します。`renderSdk` はコンパクト署名を返し、同じ bindings スナップショットの注釈を エージェントごとのスナップショット に保存します。
-- `lib/native-registry.js`：公式 `NativeToolRegistry` を継承し、モデルに見える定義の `description: ''` と schema `description` の再帰的剥離を行います。実行コールバックは元の定義のまま保持し、契約スナップショット生成時は `origin` チェーンまたは同名＋パラメータ構造検証で元定義を解決し、説明を補完します。
-- `lib/tool-contract.js`：`agent/pre-step` で同じステップのスナップショットを読み、ダイジェストが現在表示中の契約と異なる場合、`<tool-contract>` ユーザーメッセージを追加します。置換通知・失効通知をサポートし、`session.surface.replaceGeneration` と組み合わせて圧縮/置換後に再発行します。
+- `lib/ptc-sdk.js`：公式 `renderToolsSdk` の固定冒頭を取得し、TypeScript 宣言フェンスで切り取ります。コンパクトな JSON Schema → TypeScript 型署名を自前で描画し、ツール/パラメータ注釈と動作指針（`- guidance:` 項目）も生成します。
+- `lib/ptc-registry.js`：公式 `PtcToolRegistry` を継承し、モデルに見える `run_code` エントリを空の説明・パラメータ説明なしに置換します。`renderSdk` はコンパクト署名を返し、同じ bindings スナップショットの注釈をエージェントごとのスナップショットに保存します。`bindings` / `declaredBindings` は MCP スイッチでフィルタし、`system-prompt/assemble` 後に今回の実際の sections で契約スナップショットを再構築します。
+- `lib/native-registry.js`：公式 `NativeToolRegistry` を継承し、モデルに見える定義の `description: ''` と schema `description` の再帰的剥離を行い、MCP スイッチで `get` / `getAll` をフィルタします。実行コールバックは元の定義のまま保持し、`system-prompt/assemble` 時に `origin` チェーンまたは同名＋パラメータ構造検証で元定義を解決し、契約スナップショット（動作指針を含む、section 名 `tools:native`）を生成します。
+- `lib/tool-contract.js`：`agent/pre-step` で同じステップのスナップショットを読み、ダイジェストが現在表示中の契約と異なる場合、`<tool-contract>` ユーザーメッセージを追加します。置換通知・失効通知をサポートし、`session.surface.replaceGeneration` と組み合わせて圧縮/置換後に再発行します（PTC の section 名は `tools:sdk`、ネイティブは `tools:native`）。
 
 ### スキル
 
@@ -249,11 +251,11 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - `lib/compaction.js` は公式 `BasicCompactionEngine` を継承し、`super(ctx, { auto: true })` を自動リスナーの登録にだけ使います。圧力ポリシー、剪定入力、剪定指示、置換フレーミング、手動トランザクションはすべてプラグインが引き受けます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
 - 自動経路は `pressure` と `context-overflow` の 2 種類のトリガーだけを扱います。トリガー前にホストが `toolResultPruner` を提供する場合、古いツール結果を剪定して再測定し、それでもトリガー点に達する場合だけ区間を選びます。手動 `/compact` は圧縮可能な区間全体（保持 0）を選び、メンテナンストランザクションで実行します。
 - `lib/compaction-config.js` は対象モデルのウィンドウと出力予約から既定のトリガー、安全余量、要約上限、保持量を計算し、グローバル/モデル別上書きを統合します。保持量はトリガー点から換算され（`floor(トリガー点 × retainRatio)`）、トリガー点未満でなければなりません。モデル別カードが一致する場合、要約モデルが未入力ならそのカードのモデルを使用し、一致するカードがない場合だけグローバルの明示的な要約モデルにフォールバックします。
-- `lib/compaction.js` は `summarize()` 内で選択可能項目の索引を作り、同じ圧縮内で最大 `planRetries` 回の再試行付きでプランを検証し、プラグインが元のメッセージから履歴を組み立てます。`lib/compaction-plan.js` は項目索引、プランの解析/検証、履歴の組み立てを担当します。`lib/compaction-prompt.js` はプラン剪定指示と `<session-history>` ラッピングを提供します。`lib/compaction-messages.js` は剪定入力を再構築し要約先を解決します。`lib/compaction-transaction.js` は選択、ロック、トランザクションのコミット/ロールバック、flush を担当し、置換メッセージは `compactCheckpointSource` を持つユーザーメッセージで、剪定後に厳密に小さくなることを検証します。 圧縮リクエストは最新のリクエストヘッダーの `reasoningEffort` があれば引き継ぎ、通常リクエストとキャッシュプレフィックスを揃えます。
+- `lib/compaction.js` は `summarize()` 内で選択可能項目の索引を作り、同じ圧縮内で最大 `planRetries` 回の再試行付きでプランを検証し、プラグインが元のメッセージから履歴を組み立てます。`lib/compaction-plan.js` は項目索引、プランの解析/検証、履歴の組み立てを担当します。`lib/compaction-prompt.js` はプラン剪定指示（項目番号/Turn-Step、ツール結果の保持、`summary` 圧縮の指針を含む）と `<session-history>` ラッピングを提供します。`lib/compaction-messages.js` は剪定入力を再構築し要約先を解決します。`lib/compaction-transaction.js` は選択、ロック、トランザクションのコミット/ロールバック、flush を担当し、置換メッセージは `compactCheckpointSource` を持つユーザーメッセージで、剪定後に厳密に小さくなることを検証します。 圧縮リクエストは最新のリクエストヘッダーの `reasoningEffort` があれば引き継ぎ、通常リクエストとキャッシュプレフィックスを揃えます。
 - `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `true` になります。プラグインはホスト `BasicCompactionEngine` の `0.8 / 65536 / 0.16` 既定値を使用して圧縮パラメータを解決しなくなりました。
-- `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
+- `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、MCP スイッチ照会（`getMcpPolicy`）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
 - `lib/settings-route.js` は `/freehand-like-settings` プレフィックス配下にルートをマウントします。POST のログクリアは `Sec-Fetch-Site` と `Origin`/`Host` の同一オリジンを検査します。
-- `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React またはネイティブ DOM フォールバックで予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します。
+- `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React で予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します（React がない場合、設定ページは登録されません）。
 - `locale/*.json`、`locale/preset/*.json`、`locale/settings/*.json`、および `client.js` 内蔵文言は 8 言語をカバーします：`zh`、`en`、`ja`、`de`、`fr`、`es`、`pt`、`ru`。
 
 ### ファイル構成
@@ -266,10 +268,11 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `lib/preset-agents.js` | preset scope の帰属と存続 agent の補助 |
 | `lib/prompt.js` | 公式 minimal ペルソナ解決とシステムプロンプトフィルタ |
 | `lib/gate.js` | ツールホワイトリストと `tools.restrict` の更新 |
-| `lib/shell-registry.js` | shell/terminals ツールの実際の登録名を観測 |
-| `lib/native-registry.js` | ネイティブコンパクトツールレジストリ |
-| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC コンパクトレジストリ、SDK 署名、契約描画 |
-| `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入と置換通知 |
+| `lib/mcp-modes.js` | MCP 読み込みモードと許可スイッチ判定 |
+| `lib/shell-registry.js` | shell ツール登録名と動作指針セクションの帰属を観測 |
+| `lib/native-registry.js` | ネイティブコンパクトツールレジストリと契約スナップショット |
+| `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC コンパクトレジストリ、SDK 署名、契約（動作指針を含む）描画 |
+| `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入と置換通知（PTC `tools:sdk` / ネイティブ `tools:native`） |
 | `lib/skills.js` / `lib/skill-tool.js` | スキルカタログ、スラッシュ呼び出し、`skill` ツール |
 | `lib/meter.js` | トークン水位注入と遅延 runtime-context 処理 |
 | `lib/output-log.js` | 完全なツール出力ログと結果通知 |
