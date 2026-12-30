@@ -52,6 +52,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "自动压缩",
       "autoLabel": "启用自动压缩",
       "autoHint": "关闭后不做自动压力压缩、模型切换压缩与超限补救；手动 /compact 仍可用。",
+      "sectionMcp": "MCP 工具放行",
+      "allowEagerLabel": "放行全量类（eager）",
+      "allowEagerHint": "全量类服务器一连上，就把自己的所有工具直接交给模型，模型不用另行加载就能用。这个开关关掉时，这些工具会被全部挡掉；打开时，它们就能正常使用。",
+      "allowOnDemandLabel": "放行加载类（on-demand）",
+      "allowOnDemandHint": "加载类服务器平时只给模型一份工具目录和一个加载入口，模型要用哪个工具，才去加载哪个。这个开关关掉时，加载入口会被挡掉，已经加载出来的工具也会被收回；打开时，就能按需加载工具。",
       "sectionTrigger": "触发与保留",
       "previewTokens": "预计 {tokens} tokens 触发压缩",
       "previewLoading": "读取模型窗口…",
@@ -148,6 +153,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Auto compaction",
       "autoLabel": "Enable auto compaction",
       "autoHint": "Off stops automatic pressure/model-switch compaction and overflow recovery; manual /compact still works.",
+      "sectionMcp": "MCP tool access",
+      "allowEagerLabel": "Allow eager servers",
+      "allowEagerHint": "An eager server hands all its tools directly to the model as soon as it connects; the model can use them without loading anything. With this switch off, those tools are all blocked; with it on, they work as usual.",
+      "allowOnDemandLabel": "Allow on-demand servers",
+      "allowOnDemandHint": "An on-demand server gives the model a tool catalog and one loading entry; the model loads a tool only when it needs it. With this switch off, the loading entry is blocked and tools already loaded are also taken back; with it on, tools can be loaded on demand.",
       "sectionTrigger": "Trigger and retention",
       "previewTokens": "About {tokens} tokens to trigger compaction",
       "previewLoading": "Reading model window…",
@@ -244,6 +254,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "自動圧縮",
       "autoLabel": "自動圧縮を有効にする",
       "autoHint": "オフにすると、圧力による自動圧縮、モデル切替時の圧縮、上限超過時の復旧を行いません。手動の /compact は引き続き使用できます。",
+      "sectionMcp": "MCP ツールの許可",
+      "allowEagerLabel": "一括型（eager）を許可",
+      "allowEagerHint": "一括型サーバーは接続するとすべてのツールをそのままモデルに渡し、読み込み不要で使えます。このスイッチをオフにするとそれらのツールはすべて遮断され、オンにすると通常どおり使えます。",
+      "allowOnDemandLabel": "オンデマンド型（on-demand）を許可",
+      "allowOnDemandHint": "オンデマンド型サーバーは通常、ツール一覧と読み込み口だけをモデルに渡し、使うツールをその都度読み込みます。このスイッチをオフにすると読み込み口が遮断され、すでに読み込まれたツールも取り戻されます。オンにするとオンデマンドで読み込めます。",
       "sectionTrigger": "トリガーと保持",
       "previewTokens": "約 {tokens} tokens で圧縮をトリガー",
       "previewLoading": "モデルウィンドウを読み込み中…",
@@ -340,6 +355,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Automatische Kompression",
       "autoLabel": "Automatische Kompression aktivieren",
       "autoHint": "Ausgeschaltet entfallen automatische Druckkompression, Modellwechsel-Kompression und Überlaufwiederherstellung; manuelles /compact bleibt verfügbar.",
+      "sectionMcp": "MCP-Werkzeugfreigabe",
+      "allowEagerLabel": "Eager-Server freigeben",
+      "allowEagerHint": "Ein Eager-Server übergibt beim Verbinden sofort alle seine Werkzeuge an das Modell; es kann sie ohne Laden nutzen. Ausgeschaltet werden diese Werkzeuge blockiert; eingeschaltet funktionieren sie wie gewohnt.",
+      "allowOnDemandLabel": "On-Demand-Server freigeben",
+      "allowOnDemandHint": "Ein On-Demand-Server gibt dem Modell nur einen Werkzeugkatalog und einen Ladezugang; es lädt ein Werkzeug erst bei Bedarf. Ausgeschaltet wird der Ladezugang blockiert und bereits geladene Werkzeuge zurückgenommen; eingeschaltet lassen sie sich bei Bedarf laden.",
       "sectionTrigger": "Auslöser und Aufbewahrung",
       "previewTokens": "Etwa {tokens} tokens bis zur Kompression",
       "previewLoading": "Modellfenster wird gelesen…",
@@ -436,6 +456,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Compression automatique",
       "autoLabel": "Activer la compression automatique",
       "autoHint": "Désactivé, plus de compression automatique sur pression, de changement de modèle ni de récupération de dépassement ; /compact manuel reste disponible.",
+      "sectionMcp": "Accès aux outils MCP",
+      "allowEagerLabel": "Autoriser les serveurs eager",
+      "allowEagerHint": "Un serveur eager remet tous ses outils directement au modèle dès la connexion ; le modèle peut les utiliser sans rien charger. Éteint, ces outils sont bloqués ; allumé, ils fonctionnent normalement.",
+      "allowOnDemandLabel": "Autoriser les serveurs on-demand",
+      "allowOnDemandHint": "Un serveur on-demand ne donne au modèle qu'un catalogue d'outils et un point d'entrée de chargement ; le modèle charge un outil seulement quand il en a besoin. Éteint, le point d'entrée est bloqué et les outils déjà chargés sont aussi retirés ; allumé, les outils peuvent être chargés à la demande.",
       "sectionTrigger": "Déclenchement et rétention",
       "previewTokens": "Environ {tokens} tokens avant compression",
       "previewLoading": "Lecture de la fenêtre du modèle…",
@@ -532,6 +557,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Compresión automática",
       "autoLabel": "Activar compresión automática",
       "autoHint": "Desactivado, no se hace compresión automática por presión, cambio de modelo ni recuperación por desbordamiento; /compact manual sigue disponible.",
+      "sectionMcp": "Acceso a herramientas MCP",
+      "allowEagerLabel": "Permitir servidores eager",
+      "allowEagerHint": "Un servidor eager entrega todas sus herramientas directamente al modelo en cuanto se conecta; el modelo puede usarlas sin cargarlas. Apagado, esas herramientas se bloquean todas; encendido, funcionan con normalidad.",
+      "allowOnDemandLabel": "Permitir servidores on-demand",
+      "allowOnDemandHint": "Un servidor on-demand solo da al modelo un catálogo de herramientas y una entrada de carga; el modelo carga cada herramienta cuando la necesita. Apagado, la entrada se bloquea y las herramientas ya cargadas también se retiran; encendido, se pueden cargar a demanda.",
       "sectionTrigger": "Disparo y retención",
       "previewTokens": "Aproximadamente {tokens} tokens para activar la compresión",
       "previewLoading": "Leyendo ventana del modelo…",
@@ -628,6 +658,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Compactação automática",
       "autoLabel": "Ativar compactação automática",
       "autoHint": "Desativado, não faz compactação automática por pressão, troca de modelo nem recuperação de estouro; /compact manual continua disponível.",
+      "sectionMcp": "Acesso a ferramentas MCP",
+      "allowEagerLabel": "Permitir servidores eager",
+      "allowEagerHint": "Um servidor eager entrega todas as suas ferramentas diretamente ao modelo assim que conecta; o modelo pode usá-las sem carregar nada. Desligado, essas ferramentas são todas bloqueadas; ligado, funcionam normalmente.",
+      "allowOnDemandLabel": "Permitir servidores on-demand",
+      "allowOnDemandHint": "Um servidor on-demand só dá ao modelo um catálogo de ferramentas e uma entrada de carregamento; o modelo carrega cada ferramenta quando precisa. Desligado, a entrada é bloqueada e as ferramentas já carregadas também são recolhidas; ligado, podem ser carregadas sob demanda.",
       "sectionTrigger": "Gatilho e retenção",
       "previewTokens": "Cerca de {tokens} tokens para acionar a compactação",
       "previewLoading": "Lendo janela do modelo…",
@@ -724,6 +759,11 @@ window.__ModuleLoader__.load({
       "sectionAuto": "Автосжатие",
       "autoLabel": "Включить автосжатие",
       "autoHint": "При выключении отключаются автосжатие по давлению, при смене модели и восстановление при переполнении; ручной /compact остаётся доступен.",
+      "sectionMcp": "Доступ к инструментам MCP",
+      "allowEagerLabel": "Разрешить серверы eager",
+      "allowEagerHint": "Eager-сервер сразу после подключения передаёт модели все свои инструменты; модель может ими пользоваться без загрузки. Выключено — все эти инструменты блокируются; включено — работают как обычно.",
+      "allowOnDemandLabel": "Разрешить серверы on-demand",
+      "allowOnDemandHint": "On-demand-сервер обычно даёт модели каталог инструментов и одну точку загрузки; модель загружает инструмент, когда он нужен. Выключено — точка загрузки блокируется, а уже загруженные инструменты тоже отбираются; включено — инструменты можно загружать по требованию.",
       "sectionTrigger": "Триггер и удержание",
       "previewTokens": "Примерно {tokens} tokens до сжатия",
       "previewLoading": "Чтение окна модели…",
@@ -862,6 +902,7 @@ window.__ModuleLoader__.load({
 .fh-help-btn:hover { background: var(--fh-hover, rgba(127,127,127,0.09)); }
 .fh-help-bubble { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(280px, calc(100vw - 48px)); padding: 8px 10px; border: 0.5px solid var(--fh-border, rgba(127,127,127,0.28)); border-radius: var(--fh-radius, var(--dsw-radius-md, 8px)); background: var(--fh-bg-2, var(--dsw-alias-bg-layer-2, #fff)); color: var(--fh-text, var(--dsw-alias-label-primary, #1f2329)); font-size: 12px; line-height: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.16); white-space: normal; }
 .fh-section-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--fh-text); }
+.fh-switch-label { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--fh-text); }
 .fh-muted { margin: 0; font-size: 12px; line-height: 18px; color: var(--fh-text-2); }
 .fh-hint { margin: 0; font-size: 11px; line-height: 16px; color: var(--fh-text-3); }
 .fh-spacer { flex: 1 1 auto; }
@@ -1226,10 +1267,8 @@ window.__ModuleLoader__.load({
     function draftFromSnapshot(snapshot, defaults) {
       const user = readUserLayer(snapshot)
       const rawPolicies = Array.isArray(user.modelPolicies) ? user.modelPolicies : []
-      const defaultAuto = true
       return {
 
-        auto: hasOwnValue(user, 'auto') ? user.auto !== false : defaultAuto,
         thresholdRatio: initialTopPercent(user, 'thresholdRatio'),
         headroomTokens: initialTopInt(user, 'headroomTokens'),
         retainRatio: initialTopPercent(user, 'retainRatio'),
@@ -1247,7 +1286,6 @@ window.__ModuleLoader__.load({
     /** 点击“恢复默认”时使用的空草稿。 */
     function defaultsDraft() {
       return {
-        auto: true,
         thresholdRatio: '',
         headroomTokens: '',
         retainRatio: '',
@@ -1699,9 +1737,6 @@ window.__ModuleLoader__.load({
 
       // 生成配置层 op 列表；保存时由 configForms.mutate 原子应用。
       const ops = []
-      ops.push(draft.auto === false
-        ? { op: 'set', path: ['auto'], value: false }
-        : { op: 'unset', path: ['auto'] })
       const setOrUnset = (key, parsed) => {
         if (parsed.ok && parsed.present) ops.push({ op: 'set', path: [key], value: parsed.value })
         else ops.push({ op: 'unset', path: [key] })
@@ -2166,6 +2201,32 @@ window.__ModuleLoader__.load({
           setErrors([])
         }, [])
 
+        // 自动压缩总开关：切换即写入配置生效，不跟「保存设置」走，也不动其他字段。
+        const toggleAuto = useCallback(async (next) => {
+          if (saving || snapshot.status !== 'ready' || snapshot.writable === false) return
+          setErrors([])
+          setNotice('')
+          try {
+            const accepted = next ? await form.unset('auto') : await form.set('auto', false)
+            if (!accepted) setErrors([tx('conflict')])
+          } catch (error) {
+            setErrors([tx('saveFailed', { message: error instanceof Error ? error.message : String(error) })])
+          }
+        }, [saving, snapshot, form, tx])
+
+        // MCP 放行开关：同样切换即写入配置生效。
+        const toggleMcp = useCallback(async (field, next) => {
+          if (saving || snapshot.status !== 'ready' || snapshot.writable === false) return
+          setErrors([])
+          setNotice('')
+          try {
+            const accepted = await form.set(field, next)
+            if (!accepted) setErrors([tx('conflict')])
+          } catch (error) {
+            setErrors([tx('saveFailed', { message: error instanceof Error ? error.message : String(error) })])
+          }
+        }, [saving, snapshot, form, tx])
+
         // 摘要模型是 provider/model 成对字段，这里统一更新。
         const updateSummaryModel = useCallback((next) => {
           setDraft(prev => prev === null ? prev : {
@@ -2352,6 +2413,12 @@ window.__ModuleLoader__.load({
         const defaults = isPlainObject(modelState.defaults) ? modelState.defaults : null
         const defaultsReady = defaults !== null
         const writable = snapshot.writable !== false && defaultsReady
+        // 开关类设置不依赖压缩默认值加载，可写性只看配置行本身。
+        const canToggle = snapshot.writable !== false && snapshot.status === 'ready'
+        const userLayer = readUserLayer(snapshot)
+        const autoEnabled = !hasOwnValue(userLayer, 'auto') || userLayer.auto !== false
+        const eagerAllowed = !hasOwnValue(userLayer, 'mcpAllowEager') || userLayer.mcpAllowEager !== false
+        const onDemandAllowed = !hasOwnValue(userLayer, 'mcpAllowOnDemand') || userLayer.mcpAllowOnDemand !== false
         const models = modelState.models
         const previewKey = previewTarget !== null ? routeKey(previewTarget.provider, previewTarget.model) : ''
         const previewInfo = previewKey === '' ? undefined : modelInfo[previewKey]
@@ -2661,10 +2728,10 @@ window.__ModuleLoader__.load({
                   ),
                 ),
                 h(ToggleSwitch, {
-                  checked: draft.auto !== false,
-                  onChange: next => updateField('auto', next),
+                  checked: autoEnabled,
+                  onChange: next => { void toggleAuto(next) },
                   label: tx('autoLabel'),
-                  disabled: !writable,
+                  disabled: !canToggle || saving,
                 }),
               ),
             ),
@@ -2839,6 +2906,44 @@ window.__ModuleLoader__.load({
                   onClick: () => { void save() },
                   'data-save-settings': '1',
                 }, saving ? tx('saving') : tx('save')),
+              ),
+            ),
+          ),
+
+          h('section', { className: 'fh-card', 'data-settings-section': 'mcp' },
+            h('div', { className: 'fh-section-head' },
+              h('h3', { className: 'fh-section-title' }, tx('sectionMcp')),
+            ),
+            h('section', { className: 'fh-section', 'data-settings-section': 'mcp-eager' },
+              h('div', { className: 'fh-switch-row' },
+                h('div', { className: 'fh-switch-copy' },
+                  h('div', { className: 'fh-title-row' },
+                    h('span', { className: 'fh-switch-label' }, tx('allowEagerLabel')),
+                    h(HelpTip, { tx, text: tx('allowEagerHint') }),
+                  ),
+                ),
+                h(ToggleSwitch, {
+                  checked: eagerAllowed,
+                  onChange: next => { void toggleMcp('mcpAllowEager', next) },
+                  label: tx('allowEagerLabel'),
+                  disabled: !canToggle || saving,
+                }),
+              ),
+            ),
+            h('section', { className: 'fh-section', 'data-settings-section': 'mcp-on-demand' },
+              h('div', { className: 'fh-switch-row' },
+                h('div', { className: 'fh-switch-copy' },
+                  h('div', { className: 'fh-title-row' },
+                    h('span', { className: 'fh-switch-label' }, tx('allowOnDemandLabel')),
+                    h(HelpTip, { tx, text: tx('allowOnDemandHint') }),
+                  ),
+                ),
+                h(ToggleSwitch, {
+                  checked: onDemandAllowed,
+                  onChange: next => { void toggleMcp('mcpAllowOnDemand', next) },
+                  label: tx('allowOnDemandLabel'),
+                  disabled: !canToggle || saving,
+                }),
               ),
             ),
           ),

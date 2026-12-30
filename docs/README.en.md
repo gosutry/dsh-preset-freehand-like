@@ -120,7 +120,8 @@ Default directory: `$DSH_HOME/freehand-like/logs` (or `~/.dsh/freehand-like/logs
 
 The settings page is registered in the settings area as **Freehand-like mode**, order 60. Disabling the settings page UI row only hides the page; it does not affect saved settings or the preset itself.
 
-- **Auto compaction**: on by default. When off, no automatic pressure compaction or overflow recovery is performed; manual `/compact` always works.
+- **Auto compaction**: on by default. When off, no automatic pressure compaction or overflow recovery is performed; manual `/compact` always works. The master switch takes effect as soon as it is toggled; it is not submitted by Save settings and does not affect the other compaction settings.
+- **MCP tool access**: two switches, effective immediately when toggled (both on by default, not submitted by Save settings). Allow eager servers controls whether an eager server's tools go directly into the tool list; Allow on-demand servers controls whether on-demand servers' loader can be used, and turning it off also takes back the loader and already loaded tools.
 - **Default parameters**: trigger ratio 100%, safety headroom `max(0, window − 2×output reserve)`, retention 0, and 1 each for result-too-large retries, compaction-request overflow retries, and compaction-plan retries; when the summary output cap is not set explicitly, it first uses the explicitly set safety headroom at the same level or globally; only when neither is set does it use the current session model's output reserve (or the summary model's default max output when a separate summary model is configured).
 - **Output reserve O**: prefer the request header's `maxTokens`, otherwise the model `defaultMaxTokens`; when O is missing or 0 the engine falls back to `floor(window / 3)` and requires `0 < O < window`.
 - **Trigger and retention**: trigger ratio (%), safety headroom (tokens), verbatim retention ratio (%) or fixed retention (tokens), summary output limit (tokens).
@@ -151,7 +152,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | Config path | Default | Effect |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | When `null`, reads the official minimal persona prefix; a non-empty string overrides it |
-| `gate.allowLoadTools` | `true` | Whether to allow on-demand MCP servers and their tools |
+| `gate.allowLoadTools` | `true` | Master MCP switch: when off, neither kind of MCP tools is allowed; the settings page switches only take effect while it is on |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex matching MCP loader tool names (fallback for detecting on-demand servers when config is unavailable) |
 | `skills.enabled` | `true` | Registers the skill tool, catalog injection, and slash expansion |
 | `skills.slashInvocation` | `true` | Whether to expand `/skill-name` |
@@ -162,7 +163,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 | `output-log.enabled` | `true` | Whether to write full output logs |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Log root; relative paths resolve against the package root |
 
-`freehand-like-settings` compaction fields (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) are written by the settings page and are not listed in the fixed defaults table above; `auto` defaults to `true`.
+`freehand-like-settings` compaction fields (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) are written by the settings page and are not listed in the fixed defaults table above; `auto` defaults to `true`. The row also holds the MCP access fields (`mcpAllowEager`, `mcpAllowOnDemand`), written immediately by the two switches on the settings page and defaulting to `true`.
 
 ## Compatibility and limitations
 
@@ -170,7 +171,7 @@ These settings live on the corresponding plugin rows in `cordis.patch.yml`; comp
 - Neither mode provides text file read/write/edit tools; file I/O must go through the shell.
 - Native mode does not expose `skill`, `load_workspace_dependencies`, or `cordis_inspect`; the latter two are mounted only in PTC mode.
 - `load_workspace_dependencies` is mounted only on desktop profile when the DSH primary runtime env var `DSH_PRIMARY_RUNTIME` exists.
-- MCP allows by each server's loading mode: on-demand servers' loaders and loaded tools pass; eager servers are blocked entirely; when config is unavailable, the loader tool is used to detect on-demand.
+- MCP tools follow the two switches on the settings page: eager servers and on-demand servers can be toggled separately and both are allowed by default; turning off on-demand also takes back the loader and already loaded tools; when config is unavailable, the loader tool is used to detect on-demand.
 - Auto compaction is on by default; turn it off in the settings page when not needed.
 - Context-pruning compaction rewrites history: facts, constraints, tool results, and reasoning removed by the model are no longer visible, and tool results may also be shortened, summarized, or rewritten, so important details may be missed; write constraints that must persist into workspace files such as `AGENTS.md`.
 - The pruned message must be strictly smaller than the replaced content, otherwise compaction fails and no replacement is written; automatic compaction also errors when the context is still above the trigger point after retries are exhausted.

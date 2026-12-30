@@ -120,7 +120,8 @@ Répertoire par défaut : `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-li
 
 La page de configuration est enregistrée dans la zone de configuration sous le nom **Mode Freehand-like**, ordre 60. Désactiver la ligne UI de la page ne fait que masquer la page ; cela n'affecte ni les paramètres enregistrés ni le preset lui-même.
 
-- **Compaction automatique** : activée par défaut. Lorsqu'elle est désactivée, aucune compaction automatique par pression ni récupération de dépassement n'est effectuée ; `/compact` manuel fonctionne toujours.
+- **Compaction automatique** : activée par défaut. Lorsqu'elle est désactivée, aucune compaction automatique par pression ni récupération de dépassement n'est effectuée ; `/compact` manuel fonctionne toujours. L'interrupteur principal s'applique immédiatement au changement ; il n'est pas envoyé par « Enregistrer les paramètres » et n'affecte pas les autres réglages de compaction.
+- **Accès aux outils MCP** : deux interrupteurs appliqués immédiatement (tous deux activés par défaut, non envoyés par « Enregistrer les paramètres »). Autoriser les serveurs eager contrôle si les outils d'un serveur eager entrent directement dans la liste d'outils ; Autoriser les serveurs on-demand contrôle si le chargeur d'un serveur on-demand est utilisable — le désactiver retire aussi le chargeur et les outils déjà chargés.
 - **Paramètres par défaut** : ratio de déclenchement 100 %, marge de sécurité `max(0, fenêtre − 2×réserve de sortie)`, rétention 0, et 1 chacun pour les tentatives en cas de résultat trop volumineux, de dépassement de la requête de compaction et du plan de compaction ; si la limite de sortie du résumé n'est pas définie explicitement, la marge de sécurité définie explicitement au même niveau ou globalement est utilisée en priorité ; ce n'est qu'en son absence que la réserve de sortie du modèle de la session en cours est utilisée (ou la sortie maximale par défaut du modèle de résumé si un modèle distinct est configuré).
 - **Réserve de sortie O** : privilégie `maxTokens` de l'en-tête de requête, sinon le `defaultMaxTokens` du modèle ; si O est absent ou vaut 0, le moteur retombe sur `floor(fenêtre / 3)` et exige `0 < O < fenêtre`.
 - **Déclenchement et rétention** : ratio de déclenchement (%), marge de sécurité (tokens), ratio de rétention verbatim (%) ou rétention fixe (tokens), limite de sortie du résumé (tokens).
@@ -151,7 +152,7 @@ Ces paramètres résident sur les lignes de plugin correspondantes dans `cordis.
 | Chemin de configuration | Défaut | Effet |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | Avec `null`, lit le préfixe de persona minimal officiel ; une chaîne non vide le remplace |
-| `gate.allowLoadTools` | `true` | Autorise ou non les serveurs MCP on-demand et leurs outils |
+| `gate.allowLoadTools` | `true` | Interrupteur principal MCP : désactivé, aucune des deux catégories d'outils MCP n'est autorisée ; les deux interrupteurs de la page de configuration n'agissent que s'il est activé |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex des noms d'outils de chargeur MCP (repli pour détecter les serveurs on-demand lorsque la configuration est indisponible) |
 | `skills.enabled` | `true` | Enregistre l'outil skill, l'injection du catalogue et l'expansion par barre oblique |
 | `skills.slashInvocation` | `true` | Développe ou non `/skill-name` |
@@ -162,7 +163,7 @@ Ces paramètres résident sur les lignes de plugin correspondantes dans `cordis.
 | `output-log.enabled` | `true` | Écrit ou non les journaux complets de sortie |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Racine des journaux ; les chemins relatifs sont résolus depuis la racine du paquet |
 
-Les champs de compaction de la ligne `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) sont écrits par la page de configuration et ne figurent pas dans le tableau des valeurs par défaut fixes ci-dessus ; `auto` vaut `true` par défaut.
+Les champs de compaction de la ligne `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) sont écrits par la page de configuration et ne figurent pas dans le tableau des valeurs par défaut fixes ci-dessus ; `auto` vaut `true` par défaut. La ligne contient aussi les champs d'accès MCP (`mcpAllowEager`, `mcpAllowOnDemand`), écrits immédiatement par les deux interrupteurs de la page de configuration, tous deux à `true` par défaut.
 
 ## Compatibilité et limites
 
@@ -170,7 +171,7 @@ Les champs de compaction de la ligne `freehand-like-settings` (`auto`, `threshol
 - Aucun des deux modes ne fournit d'outils de lecture/écriture/édition de fichiers texte ; les E/S de fichiers doivent passer par le shell.
 - Le mode natif n'expose pas `skill`, `load_workspace_dependencies` ni `cordis_inspect` ; les deux derniers ne sont montés qu'en mode PTC.
 - `load_workspace_dependencies` n'est monté que sur le profil desktop lorsque la variable d'environnement d'exécution principale DSH `DSH_PRIMARY_RUNTIME` existe.
-- MCP autorise selon le mode de chargement de chaque serveur : les chargeurs et les outils chargés des serveurs on-demand passent ; les serveurs eager sont entièrement bloqués ; lorsque la configuration est indisponible, l'outil de chargeur sert à détecter on-demand.
+- Les outils MCP suivent les deux interrupteurs de la page de configuration : les serveurs eager et on-demand se règlent séparément et sont autorisés par défaut ; désactiver on-demand retire aussi le chargeur et les outils déjà chargés ; lorsque la configuration est indisponible, l'outil de chargeur sert à détecter on-demand.
 - La compaction automatique est activée par défaut ; désactivez-la dans la page de configuration si nécessaire.
 - La compaction par élagage du contexte réécrit l'historique : les faits, contraintes, résultats d'outils et raisonnements supprimés par le modèle ne sont plus visibles, et les résultats d'outils peuvent aussi être raccourcis, résumés ou réécrits, de sorte que des détails importants peuvent être perdus ; les contraintes à conserver durablement doivent être écrites dans des fichiers de l'espace de travail comme `AGENTS.md`.
 - Le message élagué doit être strictement plus petit que le contenu remplacé, sinon la compaction échoue et aucun remplacement n'est écrit ; la compaction automatique signale aussi une erreur si le contexte reste au-dessus du point de déclenchement après épuisement des tentatives.

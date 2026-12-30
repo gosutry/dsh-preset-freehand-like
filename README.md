@@ -120,7 +120,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 设置页注册在设置区，名称 **仿 Freehand 模式**，顺序 60。关闭设置页 UI 行只会隐藏页面，不影响已保存的设置和预设本身。
 
-- **自动压缩**：默认开启。关闭后不做自动压力压缩与超限补救；手动 `/compact` 始终可用。
+- **自动压缩**：默认开启。关闭后不做自动压力压缩与超限补救；手动 `/compact` 始终可用。总开关切换立即生效，不随「保存设置」提交，也不影响其他压缩设置。
+- **MCP 工具放行**：两个开关，切换后立即生效（默认都开，不随「保存设置」提交）。放行全量类（eager）控制 eager 服务器的全部工具能否直接进工具表；放行加载类（on-demand）控制 on-demand 服务器的加载器能否使用，关掉时加载器与已经加载出来的工具一并收回。
 - **默认参数**：触发比例 100%，安全余量 `max(0, 窗口 − 2×输出预留)`，保留 0，压缩结果过大重试、压缩请求超限重试、压缩计划重试各 1 次；摘要输出上限未显式设置时，先采用同层或全局显式填写的安全余量，都没有才用当前会话模型的输出预留（另设摘要模型时取该模型的默认最大输出）。
 - **输出预留 O**：优先取请求头的 `maxTokens`，否则取模型 `defaultMaxTokens`；引擎在 O 缺失或为 0 时回退 `floor(窗口 / 3)`，并要求 `0 < O < 窗口`。
 - **触发与保留**：触发比例（%）、安全余量（tokens）、原文保留比例（%）或固定保留（tokens）、摘要输出上限（tokens）。
@@ -151,7 +152,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | 配置路径 | 默认值 | 效果 |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | `null` 时读取官方 minimal 人设前缀；非空字符串时使用该文本 |
-| `gate.allowLoadTools` | `true` | 是否放行 on-demand MCP 服务器及其工具 |
+| `gate.allowLoadTools` | `true` | MCP 放行总开关：关闭时两类 MCP 工具都不放行；设置页两个开关只在它开启时起作用 |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP 加载器工具名匹配正则（配置读不到时用于兜底识别 on-demand 服务器） |
 | `skills.enabled` | `true` | 注册技能工具、目录注入与斜杠展开 |
 | `skills.slashInvocation` | `true` | 是否展开 `/skill-name` |
@@ -162,7 +163,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `output-log.enabled` | `true` | 是否写完整输出日志 |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | 日志根目录；相对路径按包根目录解析 |
 
-`freehand-like-settings` 行的压缩字段（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）由设置页写入，不列在上表固定默认值中；`auto` 默认 `true`。
+`freehand-like-settings` 行的压缩字段（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）由设置页写入，不列在上表固定默认值中；`auto` 默认 `true`。行里的 MCP 放行字段（`mcpAllowEager`、`mcpAllowOnDemand`）由设置页的两个开关即时写入，默认都 `true`。
 
 ## 兼容与限制
 
@@ -170,7 +171,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 两种模式都不提供文本文件读写/编辑工具；读写文件必须通过 shell。
 - 原生模式不暴露 `skill`、`load_workspace_dependencies`、`cordis_inspect`；后两者只在 PTC 模式挂载。
 - `load_workspace_dependencies` 仅在桌面 profile 且 DSH 主运行时环境变量 `DSH_PRIMARY_RUNTIME` 存在时挂载。
-- MCP 按服务器的加载模式放行：on-demand 服务器的加载器与已加载工具放行，eager 服务器整台挡住；配置读不到时用加载器工具判断 on-demand。
+- MCP 工具按设置页两个开关放行：eager 服务器（全量类）与 on-demand 服务器（加载类）可分别开关，默认都放行；关掉加载类时加载器与已经加载出来的工具一并收回；配置读不到时用加载器工具判断 on-demand。
 - 自动压缩默认开启；不需要时可在设置页关闭。
 - 上下文裁剪压缩会重写历史：被模型删掉的事实、约束、工具结果和思考过程不再可见，工具结果还可能被缩短、总结或改写，也可能漏掉重要细节；需要长期保留的约束请写进 `AGENTS.md` 等工作区文件。
 - 裁剪后的消息必须严格小于被替换内容，否则本次压缩失败、不写入替换；自动重试次数用完仍高于触发点时也会报错。

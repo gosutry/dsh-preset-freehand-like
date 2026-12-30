@@ -120,7 +120,8 @@ Diretório padrão: `$DSH_HOME/freehand-like/logs` (ou `~/.dsh/freehand-like/log
 
 A página de configuração é registrada na área de configurações como **Modo Freehand-like**, ordem 60. Desativar a linha de UI da página apenas oculta a página; não afeta as configurações salvas nem o preset em si.
 
-- **Compactação automática**: ativada por padrão. Quando desativada, não realiza compactação automática por pressão nem recuperação de estouro; `/compact` manual continua funcionando.
+- **Compactação automática**: ativada por padrão. Quando desativada, não realiza compactação automática por pressão nem recuperação de estouro; `/compact` manual continua funcionando. O interruptor principal tem efeito imediato ao alternar; não é enviado por «Salvar configurações» e não afeta as demais configurações de compactação.
+- **Acesso a ferramentas MCP**: dois interruptores que têm efeito imediato ao alternar (ambos ativados por padrão, não enviados por «Salvar configurações»). Permitir servidores eager controla se as ferramentas de um servidor eager entram diretamente na lista de ferramentas; Permitir servidores on-demand controla se o carregador de um servidor on-demand pode ser usado — desativá-lo também recolhe o carregador e as ferramentas já carregadas.
 - **Parâmetros padrão**: taxa de disparo 100%, margem de segurança `max(0, janela − 2×reserva de saída)`, retenção 0 e 1 tentativa cada para resultado grande demais, estouro da solicitação de compactação e plano de compactação; se o limite de saída do resumo não for definido explicitamente, usa primeiro a margem de segurança definida explicitamente no mesmo nível ou globalmente; só quando ela também não existir usa a reserva de saída do modelo da sessão atual (ou a saída máxima padrão do modelo de resumo, se houver um modelo separado configurado).
 - **Reserva de saída O**: prioriza `maxTokens` do cabeçalho da requisição; caso contrário, o `defaultMaxTokens` do modelo; quando O falta ou é 0, o motor usa `floor(janela / 3)` e exige `0 < O < janela`.
 - **Disparo e retenção**: taxa de disparo (%), margem de segurança (tokens), taxa de retenção literal (%) ou retenção fixa (tokens), limite de saída do resumo (tokens).
@@ -151,7 +152,7 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 | Caminho de configuração | Padrão | Efeito |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | Com `null`, lê o prefixo de persona minimal oficial; string não vazia o substitui |
-| `gate.allowLoadTools` | `true` | Se permite servidores MCP on-demand e suas ferramentas |
+| `gate.allowLoadTools` | `true` | Interruptor mestre de MCP: desligado, nenhuma das duas categorias de ferramentas MCP é permitida; os dois interruptores da página de configuração só valem enquanto ele estiver ligado |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex dos nomes de ferramentas de carregador MCP (reserva para detectar servidores on-demand quando a configuração não está disponível) |
 | `skills.enabled` | `true` | Registra a ferramenta skill, injeção de catálogo e expansão por barra |
 | `skills.slashInvocation` | `true` | Se expande `/skill-name` |
@@ -162,7 +163,7 @@ Estas configurações ficam nas linhas de plugin correspondentes em `cordis.patc
 | `output-log.enabled` | `true` | Se grava logs completos de saída |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Raiz dos logs; caminhos relativos são resolvidos em relação à raiz do pacote |
 
-Os campos de compactação da linha `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) são gravados pela página de configuração e não constam na tabela de padrões fixos acima; `auto` é `true` por padrão.
+Os campos de compactação da linha `freehand-like-settings` (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) são gravados pela página de configuração e não constam na tabela de padrões fixos acima; `auto` é `true` por padrão. A linha também contém os campos de acesso MCP (`mcpAllowEager`, `mcpAllowOnDemand`), gravados imediatamente pelos dois interruptores da página de configuração, ambos `true` por padrão.
 
 ## Compatibilidade e limitações
 
@@ -170,7 +171,7 @@ Os campos de compactação da linha `freehand-like-settings` (`auto`, `threshold
 - Nenhum dos modos fornece ferramentas de leitura/gravação/edição de arquivos de texto; E/S de arquivos deve passar pelo shell.
 - O modo nativo não expõe `skill`, `load_workspace_dependencies` nem `cordis_inspect`; os dois últimos são montados apenas no modo PTC.
 - `load_workspace_dependencies` é montado apenas no perfil desktop quando a variável de ambiente de runtime principal do DSH `DSH_PRIMARY_RUNTIME` existe.
-- MCP permite conforme o modo de carregamento de cada servidor: carregadores e ferramentas carregadas de servidores on-demand passam; servidores eager são bloqueados por inteiro; quando a configuração não está disponível, usa-se a ferramenta de carregador para detectar on-demand.
+- As ferramentas MCP seguem os dois interruptores da página de configuração: servidores eager e on-demand podem ser alternados separadamente e ambos são permitidos por padrão; desligar on-demand recolhe também o carregador e as ferramentas já carregadas; quando a configuração não está disponível, usa-se a ferramenta de carregador para detectar on-demand.
 - A compactação automática está ativada por padrão; desative-a na página de configuração quando não for necessária.
 - A compactação por poda de contexto reescreve o histórico: fatos, restrições, resultados de ferramentas e raciocínios removidos pelo modelo deixam de ficar visíveis, e resultados de ferramentas também podem ser encurtados, resumidos ou reescritos, de modo que detalhes importantes podem se perder; restrições que precisam persistir devem ser escritas em arquivos do espaço de trabalho como `AGENTS.md`.
 - A mensagem podada deve ser estritamente menor que o conteúdo substituído, caso contrário a compactação falha e a substituição não é gravada; a compactação automática também dá erro se o contexto continuar acima do ponto de disparo após esgotar as tentativas.

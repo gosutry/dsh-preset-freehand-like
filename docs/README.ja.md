@@ -120,7 +120,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 設定ページは設定エリアに **Freehand 風モード** として登録され、順序は 60 です。設定ページ UI 行を無効にしてもページが隠れるだけで、保存済み設定とプリセット本体には影響しません。
 
-- **自動圧縮**：既定ではオン。オフ時は自動圧力圧縮とオーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。
+- **自動圧縮**：既定ではオン。オフ時は自動圧力圧縮とオーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。マスタースイッチは切り替えると即時反映され、「設定を保存」では送信されず、他の圧縮設定にも影響しません。
+- **MCP ツールの許可**：2 つのスイッチは切り替えると即時反映されます（既定は両方オン、「設定を保存」では送信されません）。一括型（eager）を許可は eager サーバーの全ツールを直接ツール一覧に入れるかを制御し、オンデマンド型（on-demand）を許可は on-demand サーバーのローダーを使えるかを制御します。オフにするとローダーとすでに読み込まれたツールも取り戻されます。
 - **既定パラメータ**：トリガー比率 100%、安全余量 `max(0, ウィンドウ − 2×出力予約)`、保持 0、圧縮結果過大の再試行、圧縮リクエスト上限超過の再試行、圧縮計画の再試行は各 1 回。要約出力上限を明示しない場合は、まず同じ階層またはグローバルで明示された安全余量を使い、それもなければ現在のセッションモデルの出力予約を使います（別の要約モデルを設定した場合はそのモデルの既定最大出力）。
 - **出力予約 O**：リクエストヘッダーの `maxTokens` を優先し、なければモデルの `defaultMaxTokens`。O が欠落または 0 のときエンジンは `floor(ウィンドウ / 3)` にフォールバックし、`0 < O < ウィンドウ` を要求します。
 - **トリガーと保持**：トリガー比率（%）、安全余量（トークン）、原文保持比率（%）または固定保持（トークン）、要約出力上限（トークン）。
@@ -151,7 +152,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | 設定パス | 既定値 | 効果 |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | `null` のとき公式 minimal ペルソナプレフィックスを読む。空でない文字列のときそのテキストを使用 |
-| `gate.allowLoadTools` | `true` | MCP オンデマンドサーバーとそのツールを許可するか |
+| `gate.allowLoadTools` | `true` | MCP 許可のマスタースイッチ：オフにすると 2 種類とも許可されず、設定ページの 2 つのスイッチはこれがオンのときだけ効きます |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | MCP ローダーツール名に一致する正規表現（設定が読めないときオンデマンドサーバー判定のフォールバック） |
 | `skills.enabled` | `true` | スキルツールの登録、カタログ注入、スラッシュ展開を有効化 |
 | `skills.slashInvocation` | `true` | `/skill-name` を展開するか |
@@ -162,7 +163,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `output-log.enabled` | `true` | 完全な出力ログを書き込むか |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | ログルート。相対パスはパッケージルート基準で解決 |
 
-`freehand-like-settings` 行の圧縮フィールド（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）は設定ページから書き込まれ、上記の固定既定値表には含まれません。`auto` の既定値は `true` です。
+`freehand-like-settings` 行の圧縮フィールド（`auto`、`thresholdRatio`、`headroomTokens`、`retainRatio`、`retainTokens`、`maxTokens`、`planRetries`、`summarizationProvider`、`summarizationModel`、`compactionRetries`、`maxOverflowRetries`、`modelPolicies`）は設定ページから書き込まれ、上記の固定既定値表には含まれません。`auto` の既定値は `true` です。行には MCP 許可フィールド（`mcpAllowEager`、`mcpAllowOnDemand`）もあり、設定ページの 2 つのスイッチが即時書き込み、既定値はどちらも `true` です。
 
 ## 互換性と制限
 
@@ -170,7 +171,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - 両モードともテキストファイルの読み書き/編集ツールを提供しません。ファイルの読み書きは shell 経由で行う必要があります。
 - ネイティブモードは `skill`、`load_workspace_dependencies`、`cordis_inspect` を公開しません。後者 2 つは PTC モードでのみマウントされます。
 - `load_workspace_dependencies` はデスクトッププロファイルかつ DSH 主ランタイム環境変数 `DSH_PRIMARY_RUNTIME` が存在する場合のみマウントされます。
-- MCP は各サーバーの読み込みモードで判定します：オンデマンドサーバーはローダーと読み込まれたツールを許可、eager サーバーはまるごとブロック；設定が読めないときはローダーツールの有無でオンデマンドを判定します。
+- MCP ツールは設定ページの 2 つのスイッチで許可します：eager サーバー（一括型）と on-demand サーバー（オンデマンド型）を別々に切り替えられ、既定はどちらも許可；オンデマンドをオフにするとローダーとすでに読み込まれたツールも取り戻されます；設定が読めないときはローダーツールの有無でオンデマンドを判定します。
 - 自動圧縮は既定でオンです。不要な場合は設定ページでオフにしてください。
 - コンテキスト剪定圧縮は履歴を書き換えます。モデルが削除した事実、制約、ツール結果、思考過程は見えなくなり、ツール結果も短縮・要約・書き換えされることがあるため、重要な詳細が漏れることもあります。長期的に残したい制約は `AGENTS.md` などのワークスペースファイルに書いてください。
 - 剪定後のメッセージは置換前の内容より厳密に小さくなければならず、そうでない場合は圧縮が失敗し置換は書き込まれません。再試行を使い切ってもトリガー点を上回る場合もエラーになります。

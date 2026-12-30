@@ -120,7 +120,8 @@ Standardverzeichnis: `$DSH_HOME/freehand-like/logs` (oder `~/.dsh/freehand-like/
 
 Die Einstellungsseite wird im Einstellungsbereich als **Freehand-ähnlicher Modus** mit Reihenfolge 60 registriert. Das Deaktivieren der UI-Zeile blendet nur die Seite aus; gespeicherte Einstellungen und das Preset selbst bleiben unberührt.
 
-- **Automatische Komprimierung**: standardmäßig an. Im ausgeschalteten Zustand finden keine automatische Druckkomprimierung und keine Überlaufwiederherstellung statt; manuelles `/compact` funktioniert weiterhin.
+- **Automatische Komprimierung**: standardmäßig an. Im ausgeschalteten Zustand finden keine automatische Druckkomprimierung und keine Überlaufwiederherstellung statt; manuelles `/compact` funktioniert weiterhin. Der Hauptschalter wirkt sofort beim Umschalten; er wird nicht mit „Einstellungen speichern“ gesendet und ändert die übrigen Komprimierungseinstellungen nicht.
+- **MCP-Werkzeugfreigabe**: zwei Schalter, die beim Umschalten sofort wirken (standardmäßig beide an, nicht mit „Einstellungen speichern“ gesendet). Eager-Server freigeben steuert, ob die Werkzeuge eines Eager-Servers direkt in die Werkzeugliste gelangen; On-Demand-Server freigeben steuert, ob der Loader eines On-Demand-Servers nutzbar ist; beim Ausschalten werden Loader und bereits geladene Werkzeuge zurückgenommen.
 - **Standardparameter**: Auslöseanteil 100 %, Sicherheitsreserve `max(0, Fenster − 2×Ausgabereserve)`, Aufbewahrung 0, Wiederholungen bei zu großem Ergebnis, bei Überschreitung der Kompressionsanfrage und für den Kompressionsplan jeweils 1; ist das Zusammenfassungslimit nicht explizit gesetzt, wird zuerst die auf derselben Ebene oder global explizit gesetzte Sicherheitsreserve verwendet; nur wenn auch diese fehlt, wird die Ausgabereserve des aktuellen Sitzungsmodells verwendet (bei eigenem Zusammenfassungsmodell dessen Standard-Maximalausgabe).
 - **Ausgabereserve O**: bevorzugt `maxTokens` aus dem Request-Header, sonst das Modell-`defaultMaxTokens`; fehlt O oder ist es 0, fällt die Engine auf `floor(Fenster / 3)` zurück und verlangt `0 < O < Fenster`.
 - **Auslöser und Aufbewahrung**: Auslöseanteil (%), Sicherheitsreserve (Tokens), wörtlicher Aufbewahrungsanteil (%) oder feste Aufbewahrung (Tokens), Zusammenfassungslimit (Tokens).
@@ -151,7 +152,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | Konfigurationspfad | Standard | Wirkung |
 | --- | --- | --- |
 | `prompt.basePrompt` | `null` | Bei `null` wird das offizielle Minimal-Persona-Präfix gelesen; eine nicht leere Zeichenkette überschreibt es |
-| `gate.allowLoadTools` | `true` | Ob On-Demand-MCP-Server und ihre Werkzeuge zugelassen werden |
+| `gate.allowLoadTools` | `true` | Hauptschalter für MCP: ausgeschaltet werden beide MCP-Arten nicht zugelassen; die beiden Einstellungsseiten-Schalter wirken nur, solange er an ist |
 | `gate.loaderPattern` | `^mcp__[A-Za-z0-9_-]+__load_tools$` | Regex für MCP-Loader-Werkzeugnamen (Rückfall, um On-Demand-Server zu erkennen, wenn die Konfiguration nicht verfügbar ist) |
 | `skills.enabled` | `true` | Registriert Skill-Werkzeug, Kataloginjektion und Slash-Expansion |
 | `skills.slashInvocation` | `true` | Ob `/skill-name` expandiert wird |
@@ -162,7 +163,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 | `output-log.enabled` | `true` | Ob vollständige Ausgabeprotokolle geschrieben werden |
 | `output-log.outputDir` | `$DSH_HOME/freehand-like/logs` | Protokollwurzel; relative Pfade werden relativ zum Paketwurzelverzeichnis aufgelöst |
 
-`freehand-like-settings`-Komprimierungsfelder (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) werden von der Einstellungsseite geschrieben und stehen nicht in der festen Standardwerttabelle oben; `auto` ist standardmäßig `true`.
+`freehand-like-settings`-Komprimierungsfelder (`auto`, `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `maxTokens`, `planRetries`, `summarizationProvider`, `summarizationModel`, `compactionRetries`, `maxOverflowRetries`, `modelPolicies`) werden von der Einstellungsseite geschrieben und stehen nicht in der festen Standardwerttabelle oben; `auto` ist standardmäßig `true`. Außerdem enthält die Zeile die MCP-Freigabefelder (`mcpAllowEager`, `mcpAllowOnDemand`), die von den beiden Schaltern der Einstellungsseite sofort geschrieben werden und standardmäßig `true` sind.
 
 ## Kompatibilität und Einschränkungen
 
@@ -170,7 +171,7 @@ Diese Einstellungen liegen auf den entsprechenden Plugin-Zeilen in `cordis.patch
 - Keiner der Modi bietet Werkzeuge zum Lesen/Schreiben/Bearbeiten von Textdateien; Datei-E/A muss über die Shell erfolgen.
 - Der native Modus stellt `skill`, `load_workspace_dependencies` und `cordis_inspect` nicht bereit; die letzten beiden werden nur im PTC-Modus gemountet.
 - `load_workspace_dependencies` wird nur im Desktop-Profil gemountet, wenn die DSH-Primärlaufzeit-Umgebungsvariable `DSH_PRIMARY_RUNTIME` existiert.
-- MCP lässt nach dem Lademodus des jeweiligen Servers zu: Loader und geladene Werkzeuge von On-Demand-Servern werden zugelassen; Eager-Server werden vollständig blockiert; wenn die Konfiguration nicht verfügbar ist, dient das Loader-Werkzeug zur Erkennung von On-Demand.
+- MCP-Werkzeuge folgen den beiden Schaltern der Einstellungsseite: Eager-Server und On-Demand-Server lassen sich getrennt umschalten und sind standardmäßig beide zugelassen; wird On-Demand ausgeschaltet, werden Loader und bereits geladene Werkzeuge zurückgenommen; wenn die Konfiguration nicht verfügbar ist, dient das Loader-Werkzeug zur Erkennung von On-Demand.
 - Automatische Komprimierung ist standardmäßig an; bei Bedarf auf der Einstellungsseite deaktivieren.
 - Die Komprimierung durch Kontext-Pruning schreibt den Verlauf um: Vom Modell gelöschte Fakten, Einschränkungen, Werkzeugergebnisse und Denkprozesse sind nicht mehr sichtbar, und Werkzeugergebnisse können auch gekürzt, zusammengefasst oder umgeschrieben werden, sodass wichtige Details verloren gehen können; Einschränkungen, die dauerhaft bleiben müssen, gehören in Arbeitsbereichsdateien wie `AGENTS.md`.
 - Die gekürzte Nachricht muss strikt kleiner als der ersetzte Inhalt sein, sonst schlägt die Komprimierung fehl und es wird keine Ersetzung geschrieben; auch nach Ausschöpfen der Wiederholungen meldet die automatische Komprimierung einen Fehler, wenn der Kontext weiter über dem Auslösepunkt liegt.
