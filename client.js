@@ -1,15 +1,12 @@
 /**
- * dsh-preset-freehand-like Web 设置页客户端。
- *
- * 以 window.__ModuleLoader__ 模块形式加载，向 DSH Web 设置页注册
- * “仿 Freehand 模式”配置行：自动压缩参数、按模型覆盖、上下文预算可视化
- * 以及本插件工具输出日志的清理入口。
+ * dsh-preset-freehand-like Web 设置页客户端（由 scripts/build-client.mjs 生成，请勿手改）。
  */
 
 window.__ModuleLoader__.load({
   id: 'dsh-preset-freehand-like',
   factory: function freehandLikeClientFactory(require) {
     'use strict'
+
     // React 与 DSH 原生 UI 组件都是可选依赖；缺少 React 时设置页不注册。
     let React = null
     try {

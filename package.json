@@ -1,9 +1,12 @@
 {
   "name": "dsh-preset-freehand-like",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "仿 Freehand 模式（freehand-like）Agent preset：原生 Shell 与后台 jobs、read_image、按需 MCP 加载器、受控提示词/紧凑 PTC SDK/最小 run_code/skills/水位、完整输出日志，以及上下文裁剪式压缩（CONTEXT PRUNING）与日志清理的设置页。",
   "type": "module",
   "main": "lib/preset.js",
+  "scripts": {
+    "build:client": "node scripts/build-client.mjs"
+  },
   "exports": {
     ".": "./lib/preset.js",
     "./settings": "./lib/index.js",
@@ -34,11 +37,34 @@
   ],
   "keywords": [
     "dsh",
-    "dsh-preset",
-    "dsh-agent-preset",
-    "freehand-like",
-    "minimal"
+    "deepseek",
+    "deepseek-harness",
+    "dsh-plugin",
+    "token-efficiency",
+    "deepseek-harness-plugin",
+    "context-window",
+    "compaction",
+    "cordis",
+    "dsh-bundle",
+    "token-optimization",
+    "context-management",
+    "agent-preset",
+    "freehand",
+    "system-prompt",
+    "context-compaction",
+    "token-budget",
+    "dsh-plugins",
+    "ptc",
+    "context-pruning"
   ],
+  "homepage": "https://github.com/gosutry/dsh-preset-freehand-like#readme",
+  "bugs": {
+    "url": "https://github.com/gosutry/dsh-preset-freehand-like/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gosutry/dsh-preset-freehand-like.git"
+  },
   "license": "MIT",
   "engines": {
     "dsh": ">=0.3.0-rc.2 <1.0.0-0"
@@ -53,10 +79,46 @@
   },
   "dependencies": {},
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.3.0-rc.2 <1.0.0-0"
+    "@deepseek-ai/dsh": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-compaction": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-tool-registry-ptc": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-skill": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/dsh-scope": ">=0.3.0-rc.2 <1.0.0-0",
+    "@deepseek-ai/cordis-plugin-include": ">=1.2.1 <2.0.0-0",
+    "@deepseek-ai/schemastery": ">=3.20.1 <4.0.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-compaction": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-compaction-basic": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-registry-ptc": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-skill": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-scope": {
+      "optional": true
+    },
+    "@deepseek-ai/cordis-plugin-include": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
       "optional": true
     }
   }

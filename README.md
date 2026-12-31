@@ -58,6 +58,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - 原生模式：模型看到的工具定义去掉 `description`，其余 schema 保留；工具与参数说明、行为提示由 `<tool-contract>` 提供。
 - PTC 模式：`tools:sdk` 只保留官方固定说明和紧凑的 `declare const tools` 类型签名；`run_code` 的 `description` 与参数描述为空；工具说明、参数说明、默认值与示例、行为提示放 `<tool-contract>`。
+- PTC 受限运行时（`confine`）下，内层 `tools.*` 绑定不暴露逐调用沙箱升级参数（`sandbox_permissions`、`justification` 等）；升级字段及 `required` 同名项从绑定 schema 中剔除。
 - 工具集合变化时，契约消息会带替换说明重新发布；工具被移除时发布失效说明；压缩把旧契约消息遮蔽后，下一步按当前工具快照重新建立。
 - 契约内容用 SHA-256 摘要去重，内容未变时不重复注入。
 
@@ -83,6 +84,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 原生模式只保留文件系统目录中的技能（排除 `.asar` 归档内的技能）；PTC 模式保留所有模型可调用的技能。
 - 用户消息中的 `/skill-name`（小写字母、数字、连字符）会展开为对应技能的完整说明；要求技能可被用户调用，同名同形式只展开一次。
 - PTC 模式可通过 `tools.skill({ name })` 按需加载技能全文；原生模式不暴露 `skill` 工具，目录会给出 `SKILL.md` 路径，通过 shell 读取。
+- 宿主禁止切换执行主机且当前有主机信息时，技能目录只保留无位置、URL 或位于当前主机的技能，技能位置不带跨机 host；允许切换时，缺失的 host 用本机别名补齐。
 
 ### 完整输出日志
 
@@ -107,7 +109,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 ### 上下文裁剪式压缩（CONTEXT PRUNING）
 
 - **裁剪范围与输入**：从第一条非系统消息到近期保留尾部前；初始 system 不进范围，不拆工具调用/结果，至少保留最新一条。输入为系统消息、请求工具定义和被裁区间的原始消息，末尾追加裁剪指令。
-- **清单格式**：`#0` 是 `Session start [system]`（有正文时带 `<text>`，可选择但不会写入保留历史）；之后按内容顺序连续编号 `#1`、`#2`…，每项标 `Turn x Step y`，不显示正文。角色用 `[user]`、`[assistant]`、`[tool]`；类型用 `<text>`、`<image>`、`<file>`、`<unknown>`、其他类型名；空文本不输出 `<text>`；助手无内容用 `<assistant>`；User 项若带有 `source.kind` 且不是 `user`，末尾追加 `<kind:<source.kind>>`（如 `<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
+- **清单格式**：`#0` 是 `Session start [system]`（有正文时带 `<text>`，可选择但不会写入保留历史）；之后按内容顺序连续编号 `#1`、`#2`…，每项标 `Turn x Step y`，不显示正文。角色用 `[system]`、`[user]`、`[assistant]`、`[tool]`；其余 system 消息继续编号并标 `[system]`，轮步为 `Turn ? Step ?`，被保留时在 `<session-history>` 内写成 `<|System|>` 段。类型用 `<text>`、`<image>`、`<file>`、`<unknown>`、其他类型名；空文本不输出 `<text>`；助手无内容用 `<assistant>`；User 项若带有 `source.kind` 且不是 `user`，末尾追加 `<kind:<source.kind>>`（如 `<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **条目拆分**：有文字的助手是单独的 `[assistant] <text>` 项，工具调用和结果合成单独的 `[tool]` 项；助手无文字时工具项为 `<assistant> [tool]`。助手文字项和工具项分开选择、分开删留。
 - **提示词导引**：编号只是可选项序号，用 Turn/Step 对应消息轮步；删除只限过期、重复或被取代的内容；仍相关的工具结果要保留，长的可用 `summary` 压缩。
 - **计划与替换**：模型只输出 JSON 保留计划，`summary` 仅允许用于 Tool 项和带 `<kind:compact-checkpoint>` 的 User 项；计划与重试规则不变。按原顺序拼回保留历史，用 `<session-history>` 包成一条用户消息替换原区间。示例：
@@ -125,7 +127,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 设置页注册在设置区，名称 **仿 Freehand 模式**，顺序 60。关闭设置页 UI 行只会隐藏页面，不影响已保存的设置和预设本身。
 
-- **自动压缩**：默认开启。关闭后不做自动压力压缩与超限补救；手动 `/compact` 始终可用。总开关切换立即生效，不随「保存设置」提交，也不影响其他压缩设置。
+- **自动压缩**：默认开启。关闭后不做自动压力压缩与超限补救；手动 `/compact` 始终可用；请求因 `max-tokens` 截断结束且有可裁剪历史时，会重发（次数受 `maxOverflowRetries` 限制），重发前不执行压缩。总开关切换立即生效，不随「保存设置」提交，也不影响其他压缩设置。
 - **MCP 工具放行**：两个开关，切换后立即生效（默认都开，不随「保存设置」提交）。放行全量类（eager）控制 eager 服务器的全部工具能否直接进工具表；放行加载类（on-demand）控制 on-demand 服务器的加载器能否使用，关掉时加载器与已经加载出来的工具一并收回。
 - **默认参数**：触发比例 100%，安全余量 `max(0, 窗口 − 2×输出预留)`，保留 0，压缩结果过大重试、压缩请求超限重试、压缩计划重试各 1 次；摘要输出上限未显式设置时，先采用同层或全局显式填写的安全余量，都没有才用当前会话模型的输出预留（另设摘要模型时取该模型的默认最大输出）。
 - **输出预留 O**：优先取请求头的 `maxTokens`，否则取模型 `defaultMaxTokens`；引擎在 O 缺失或为 0 时回退 `floor(窗口 / 3)`，并要求 `0 < O < 窗口`。
@@ -173,6 +175,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 ## 兼容与限制
 
 - 适用 DSH `>=0.3.0-rc.2 <1.0.0-0`。
+- 无额外 npm `dependencies`；宿主包声明为 optional `peerDependencies`，由 DSH 宿主提供。
 - 两种模式都不提供文本文件读写/编辑工具；读写文件必须通过 shell。
 - 原生模式不暴露 `skill`、`load_workspace_dependencies`、`cordis_inspect`；后两者只在 PTC 模式挂载。
 - `load_workspace_dependencies` 仅在桌面 profile 且 DSH 主运行时环境变量 `DSH_PRIMARY_RUNTIME` 存在时挂载。
@@ -224,7 +227,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 ### 紧凑工具定义与工具契约
 
-- `lib/ptc-sdk.js`：用官方 `renderToolsSdk` 取固定开头，在官方输出的 TypeScript 声明围栏处截断；自行渲染紧凑的 JSON Schema → TypeScript 类型签名；同时生成工具/参数注释与行为提示（`- guidance:` 条目）文本。
+- `lib/ptc-sdk.js`：用官方 `renderToolsSdk` 取固定开头，在官方输出的 TypeScript 声明围栏处截断；自行渲染紧凑的 JSON Schema → TypeScript 类型签名；同时生成工具/参数注释与行为提示（`- guidance:` 条目）文本。宿主提供 `projectBindingSchema` 时使用该导出并传入 `confine`；否则使用 `projectToolSchema`，并在 `confine` 下按宿主 `ESCALATION_SCHEMA_FIELDS`（读取失败时用 `sandbox_permissions`、`justification`）递归剔除升级字段及 `required` 同名项。
 - `lib/ptc-registry.js`：继承官方 `PtcToolRegistry`，替换模型可见的 `run_code` 入口为空描述、无参数描述；`renderSdk` 返回紧凑签名，并把同一次 bindings 快照的注释存入 per-agent snapshot；`bindings` / `declaredBindings` 按 MCP 开关过滤，`system-prompt/assemble` 后用本次实际 sections 重建契约快照。
 - `lib/native-registry.js`：继承官方 `NativeToolRegistry`，对模型可见定义做 `description: ''` 与递归剥离 schema `description`，并按 MCP 开关过滤 `get` / `getAll`；执行回调保持原定义不变，在 `system-prompt/assemble` 阶段通过 `origin` 链或同名加参数结构校验找回原始定义并生成契约快照（含行为提示，section 名 `tools:native`）。
 - `lib/tool-contract.js`：在 `agent/pre-step` 读取同一步的快照，若摘要与当前可见契约不同，追加 `<tool-contract>` 用户消息；支持替换通知、失效通知，并结合 `session.surface.replaceGeneration` 在压缩/替换后重新发布（PTC section 名 `tools:sdk`，原生 `tools:native`）。
@@ -233,6 +236,7 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 
 - `lib/skills.js` 复用宿主 `skills` 服务，不加载官方 `dsh-tool-skill`，避免重复技能目录和重复 `/name` 逻辑。
 - `lib/skill-tool.js` 注册 `skill` 工具：校验技能名、检查模型可调用与可用性、返回 `name`、`provider`、`resourceBase`、`content`。
+- `lib/host-policy.js`：`canSwitchHosts` 在存在 `execHostPolicy.canSwitchHosts` 时以它为准；否则读取 `toolExecHosts.allowHostSwitch`；都没有时返回 `true`；调用异常时记录警告并返回 `false`。`localHostAlias` 依次取 `toolExecHosts.localAlias`、`execHostPolicy.localAlias`、`execHosts.localAlias`。`skills.js` / `skill-tool.js` 共用 `usableSkill` 与 `locatedResourceBase`：当前有主机且禁止切换时，查询带 `hostIsOnlyMachine: true`，只放行无 `resourceBase`、`kind: 'url'` 或目录 host 等于当前主机的技能；目录位置在禁止切换时不写 host，允许切换时保留原 host，缺失时用本机别名回填。
 - 目录注入与斜杠展开都在 `agent/pre-step` 完成；目录摘要基于 SHA-256，未变化不重复注入；技能调用消息由水位插件去重并移到末尾。
 
 ### Token 水位
@@ -248,15 +252,16 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 - 通过 `session/event` 的 `tool/call`、`tool/ptc-dispatch-start`、`job/registered` 把 toolCallId 与 jobId 关联起来。
 - 用 `jobs.readAt(jobId, cursor, owner)` 增量读取输出，写入日志；`lossy` 时写标记并复制 spill 旁路文件。
 - 在 `tools/post-execute` 阶段根据 job 状态、旁路文件和纯 `run_code` 情况，把日志提示插到工具结果第一个文本块前。
-- `lib/log-cleanup.js` 只识别白名单文件名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$`，只遍历 `<root>/<session>/jobs`，跳过活动文件后删除并回收空目录。
+- 内存中的 `logRecords`、`jobPaths`、`pendingCallIds` 各最多保留 4096 条。
+- `lib/log-cleanup.js` 只识别白名单文件名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$`，只遍历 `<root>/<session>/jobs`，跳过活动文件后删除并回收空目录。设置服务通过 `scanOwnedLogsAsync` / `clearOwnedLogsAsync` 异步扫描与清理。
 
 ### 压缩、设置与国际化
 
-- `lib/compaction.js` 继承官方 `BasicCompactionEngine`，只用 `super(ctx, { auto: true })` 注册自动监听；压力策略、裁剪输入、裁剪指令、替换框架与手动事务均由插件接管。自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制，`compactNow` 不受自动开关限制。
-- 自动路径只处理 `pressure` 与 `context-overflow` 两种触发；触发前若宿主提供 `toolResultPruner`，先裁剪旧工具结果并重新测量，仍达触发点才选区间裁剪。手动 `/compact` 选择整段可压缩区间（保留 0），在维护事务中执行。
+- lib/compaction.js 定义 FreehandLikeCompactionEngine，继承官方公开的 CompactionEngine 服务基类；自动监听（agent/pre-step、agent/status、session/event、agent/request-error、agent/request-finish）由 lib/compaction-runtime.js 注册，不读写宿主私有 this.config；压力策略、裁剪输入、裁剪指令、替换框架与手动事务均由插件接管。自动压缩开关由 `freehandLikeSettings.getEngineConfig().auto` 控制，`compactNow` 不受自动开关限制。
+- 自动路径由五个监听入口组成：`agent/pre-step` 在 auto 开启时处理模型切换与常规 `pressure` 压缩——切换时按目标请求头做压力压缩，失败时抛 `MODEL_SWITCH_COMPACTION_FAILED` 并保留原模型，未切换时按常规压力触发压缩；`agent/status`（idle）与 `session/event`（`assistant/message`）清理 `overflowRetries`；`agent/request-error` 在 auto 开启时处理 `CONTEXT_WINDOW_EXCEEDED` 恢复；`agent/request-finish` 同时处理 `CONTEXT_WINDOW_EXCEEDED` 恢复与 `max-tokens` 截断重发，截断分支不检查 auto 开关，重发前调用 `compactIfNeeded`（auto 关闭时直接返回 `null`）。触发前若宿主提供 `toolResultPruner`，先裁剪旧工具结果并重新测量：压力路径仍达触发点才选区间裁剪，上下文溢出恢复直接选可裁剪区间。手动 `/compact` 选择整段可压缩区间（保留 0），在维护事务中执行。
 - `lib/compaction-config.js` 按目标模型窗口与输出预留计算默认触发点、安全余量、摘要上限与保留量，并合并全局/按模型覆盖；保留量按触发点换算（`floor(触发点 × retainRatio)`）且必须小于触发点。命中模型方案卡时，摘要模型留空使用卡片模型；未命中方案卡时才回退到全局显式摘要模型。
 - `lib/compaction.js` 在 `summarize()` 内构建可选项索引、校验计划并在本次压缩内按 `planRetries` 重试，再由插件按原消息拼装历史；`lib/compaction-plan.js` 负责索引、计划解析/校验与历史拼装；`lib/compaction-prompt.js` 提供计划裁剪提示词（含编号/轮步说明、工具结果保留与 `summary` 压缩导引）与 `<session-history>` 包裹；`lib/compaction-messages.js` 重建裁剪输入并解析摘要目标；`lib/compaction-transaction.js` 负责选区、锁、事务提交/回滚与 flush，替换消息是带 `compactCheckpointSource` 的用户消息，并校验裁剪后严格变小。压缩请求沿用最近请求头的 `reasoningEffort`（有则带），保持与正常请求的缓存前缀一致。
-- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时默认为 `true`。插件不再用宿主 `BasicCompactionEngine` 的 `0.8 / 65536 / 0.16` 默认值解析压缩参数。
+- `lib/settings.js` 做严格字段校验、成对摘要模型校验、模型覆盖唯一性校验，返回 `overrides` 与 `engineConfig`；`auto` 未填写时默认为 `true`。压缩参数由插件按模型容量与显式设置解析。
 - `lib/settings-service.js` 提供 `freehandLikeSettings` 服务、校验错误保留、模型目录/窗口查询缓存（成功 5 分钟、失败 15 秒）、MCP 开关查询（`getMcpPolicy`）、日志目录与活动日志登记、`loader/volatile-update` 热更新。
 - `lib/settings-route.js` 挂载 `/freehand-like-settings` 前缀路由；POST 清理日志检查 `Sec-Fetch-Site` 与 `Origin`/`Host` 同源。
 - `client.js` 以 `window.__ModuleLoader__` 模块加载，注册 `settings.section`；通过 `ctx.configForms` 读取/提交配置，用 React 渲染预算条、模型覆盖卡、校验提示和清理确认框（缺少 React 时设置页不注册）。
@@ -278,10 +283,12 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC 紧凑注册表、SDK 签名与契约（含行为提示）渲染 |
 | `lib/tool-contract.js` | `<tool-contract>` 上下文注入与报旧（PTC `tools:sdk` / 原生 `tools:native`） |
 | `lib/skills.js` / `lib/skill-tool.js` | 技能目录、斜杠调用、`skill` 工具 |
+| `lib/host-policy.js` | 执行主机策略与技能位置适配 |
 | `lib/meter.js` | token 水位注入与晚到 runtime-context 处理 |
 | `lib/output-log.js` | 完整工具输出日志与结果提示 |
 | `lib/log-cleanup.js` | 日志扫描、活动文件跳过与清理 |
 | `lib/compaction.js` | 上下文裁剪压缩引擎、自动开关与裁剪调用 |
+| `lib/compaction-runtime.js` | 自动压缩监听与重试预算 |
 | `lib/compaction-config.js` | 按模型窗口/输出预留解析压缩参数 |
 | `lib/compaction-messages.js` | 裁剪输入重建与摘要目标解析 |
 | `lib/compaction-prompt.js` | 计划裁剪提示词与 `<session-history>` 包裹 |
@@ -291,6 +298,8 @@ dsh plugin --profile <profile> add <本插件目录或仓库地址>
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 设置校验、服务与 HTTP 路由 |
 | `client.js` | Web 设置页 |
 | `locale/` | 8 种语言元数据与设置页文案 |
+
+源码树包含 `client-src/01-runtime.js` 至 `07-app.js` 与 `scripts/build-client.mjs`，由构建脚本生成 `client.js`；发布包只包含 `client.js`。
 
 ## License
 

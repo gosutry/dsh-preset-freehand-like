@@ -58,6 +58,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - ネイティブモード：モデルに見えるツール定義から `description` を外し、その他の schema は保持します。ツールとパラメータの説明および動作指針は `<tool-contract>` で提供します。
 - PTC モード：`tools:sdk` には公式の固定説明とコンパクトな `declare const tools` 型署名だけを残します。`run_code` の `description` とパラメータ説明は空にし、ツール説明・パラメータ説明・既定値・例・動作指針は `<tool-contract>` に置きます。
+- PTC 制限モード（`confine`）では、内側の `tools.*` バインディングに呼び出しごとのサンドボックス昇格パラメータ（`sandbox_permissions`、`justification` など）を公開しません。昇格フィールドと同名の `required` 項目はバインディング schema から除去されます。
 - ツール集合が変わると、契約メッセージは置換通知付きで再発行されます。ツールが削除されると失効通知を発行します。圧縮で古い契約メッセージが隠された場合、次のステップで現在のツールスナップショットから再構築されます。
 - 契約内容は SHA-256 ダイジェストで重複排除され、内容が変わらなければ再注入されません。
 
@@ -83,6 +84,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - ネイティブモードではファイルシステムディレクトリ内のスキルのみを残します（`.asar` アーカイブ内のスキルは除外）。PTC モードではモデル呼び出し可能なすべてのスキルを残します。
 - ユーザーメッセージ内の `/skill-name`（小文字英字、数字、ハイフン）は、対応するスキルの完全な説明に展開されます。ユーザー呼び出し可能なスキルである必要があり、同じ名前・同じ形式は 1 回だけ展開されます。
 - PTC モードでは `tools.skill({ name })` でスキル全文をオンデマンド読み込みできます。ネイティブモードでは `skill` ツールを公開せず、カタログに `SKILL.md` のパスを表示し、モデルは shell で読み取ります。
+- ホストが実行ホストの切り替えを禁止し、現在のホスト情報がある場合、スキルカタログは場所なし・URL・現在のホスト上のスキルだけを残し、スキル位置にクロスホストの `host` を含めません。切り替えが許可されている場合、欠落した `host` はローカル別名で補完されます。
 
 ### 完全な出力ログ
 
@@ -107,7 +109,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 ### コンテキスト剪定圧縮（CONTEXT PRUNING）
 
 - **範囲と入力**：最初のシステム以外のメッセージから、保持する直近テールの手前まで。先頭のシステムメッセージは含まれず、ツール呼び出しと結果の組は分割せず、少なくとも最新のメッセージを 1 件残します。入力はシステムメッセージ、リクエストのツール定義、範囲内の元のメッセージに、末尾の剪定指示を加えたものです。
-- **リスト形式**：`#0` は `Session start [system]`（本文があれば `<text>` 付き、選択可能だが保持履歴には書き込まれません）。残りは内容順に `#1` から連番で、`Turn x Step y` を付けて本文は表示しません。役割は `[user]`、`[assistant]`、`[tool]`、型は `<text>`、`<image>`、`<file>`、`<unknown>`、その他の型名。空の text は `<text>` を出さず、本文のないアシスタントは `<assistant>` を使います。User 項目で `source.kind` が `user` でない場合は末尾に `<kind:<source.kind>>` を付けます（例：`<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
+- **リスト形式**：`#0` は `Session start [system]`（本文があれば `<text>` 付き、選択可能だが保持履歴には書き込まれません）。残りは内容順に `#1` から連番で、`Turn x Step y` を付けて本文は表示しません。役割は `[system]`、`[user]`、`[assistant]`、`[tool]`、その他の system メッセージも番号を継続して `[system]` と付け、ターン/ステップは `Turn ? Step ?`、保持される場合は `<session-history>` 内に `<|System|>` セグメントとして書き込まれます。型は `<text>`、`<image>`、`<file>`、`<unknown>`、その他の型名。空の text は `<text>` を出さず、本文のないアシスタントは `<assistant>` を使います。User 項目で `source.kind` が `user` でない場合は末尾に `<kind:<source.kind>>` を付けます（例：`<kind:agent-instructions>`、`<kind:freehand-like-meter>`）。
 - **項目の分割**：本文のあるアシスタントは単独の `[assistant] <text>` 項目、ツール呼び出しと結果は単独の `[tool]` 項目にします。本文のないアシスタントではツール項目を `<assistant> [tool]` にします。アシスタント本文とツール項目は別々に選択し、別々に保持または削除します。
 - **プロンプトの指針**：番号は選択可能項目の番号にすぎず、Turn/Step がメッセージのステップに対応します。削除は古くなった・重複した・置き換えられた内容に限ります。まだ関連するツール結果は保持し、長いものは `summary` で圧縮できます。
 - **プランと置換**：モデルは JSON の保持プランのみを返し、`summary` は Tool 項目と `<kind:compact-checkpoint>` が付いた User 項目に許可します。プランと再試行のルールは変わりません。保持する履歴を元の順に組み立て、`<session-history>` で包んだ 1 本のユーザーメッセージとして元の区間を置き換えます。例：
@@ -125,7 +127,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 設定ページは設定エリアに **Freehand 風モード** として登録され、順序は 60 です。設定ページ UI 行を無効にしてもページが隠れるだけで、保存済み設定とプリセット本体には影響しません。
 
-- **自動圧縮**：既定ではオン。オフ時は自動圧力圧縮とオーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。マスタースイッチは切り替えると即時反映され、「設定を保存」では送信されず、他の圧縮設定にも影響しません。
+- **自動圧縮**：既定ではオン。オフ時は自動圧力圧縮とオーバーフロー復旧を行いません。手動 `/compact` は常に利用可能です。リクエストが `max-tokens` 切り詰めで終了し、圧縮可能な履歴がある場合は再送されます（回数は `maxOverflowRetries` に制限）。再送前の圧縮は行いません。マスタースイッチは切り替えると即時反映され、「設定を保存」では送信されず、他の圧縮設定にも影響しません。
 - **MCP ツールの許可**：2 つのスイッチは切り替えると即時反映されます（既定は両方オン、「設定を保存」では送信されません）。一括型（eager）を許可は eager サーバーの全ツールを直接ツール一覧に入れるかを制御し、オンデマンド型（on-demand）を許可は on-demand サーバーのローダーを使えるかを制御します。オフにするとローダーとすでに読み込まれたツールも取り戻されます。
 - **既定パラメータ**：トリガー比率 100%、安全余量 `max(0, ウィンドウ − 2×出力予約)`、保持 0、圧縮結果過大の再試行、圧縮リクエスト上限超過の再試行、圧縮計画の再試行は各 1 回。要約出力上限を明示しない場合は、まず同じ階層またはグローバルで明示された安全余量を使い、それもなければ現在のセッションモデルの出力予約を使います（別の要約モデルを設定した場合はそのモデルの既定最大出力）。
 - **出力予約 O**：リクエストヘッダーの `maxTokens` を優先し、なければモデルの `defaultMaxTokens`。O が欠落または 0 のときエンジンは `floor(ウィンドウ / 3)` にフォールバックし、`0 < O < ウィンドウ` を要求します。
@@ -173,6 +175,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 ## 互換性と制限
 
 - 対応 DSH `>=0.3.0-rc.2 <1.0.0-0`。
+- 追加の npm `dependencies` はありません。ホストパッケージは optional な `peerDependencies` として宣言され、DSH ホストから提供されます。
 - 両モードともテキストファイルの読み書き/編集ツールを提供しません。ファイルの読み書きは shell 経由で行う必要があります。
 - ネイティブモードは `skill`、`load_workspace_dependencies`、`cordis_inspect` を公開しません。後者 2 つは PTC モードでのみマウントされます。
 - `load_workspace_dependencies` はデスクトッププロファイルかつ DSH 主ランタイム環境変数 `DSH_PRIMARY_RUNTIME` が存在する場合のみマウントされます。
@@ -224,7 +227,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 ### コンパクトなツール定義とツール契約
 
-- `lib/ptc-sdk.js`：公式 `renderToolsSdk` の固定冒頭を取得し、TypeScript 宣言フェンスで切り取ります。コンパクトな JSON Schema → TypeScript 型署名を自前で描画し、ツール/パラメータ注釈と動作指針（`- guidance:` 項目）も生成します。
+- `lib/ptc-sdk.js`：公式 `renderToolsSdk` の固定冒頭を取得し、TypeScript 宣言フェンスで切り取ります。コンパクトな JSON Schema → TypeScript 型署名を自前で描画し、ツール/パラメータ注釈と動作指針（`- guidance:` 項目）も生成します。ホストが `projectBindingSchema` を提供する場合はこのエクスポートを `confine` 付きで使用し、そうでない場合は `projectToolSchema` を使用したうえで、`confine` 下ではホストの `ESCALATION_SCHEMA_FIELDS` に従って昇格フィールドと同名の `required` 項目を再帰的に除去します（読み取れない場合は `sandbox_permissions`、`justification` を使用）。
 - `lib/ptc-registry.js`：公式 `PtcToolRegistry` を継承し、モデルに見える `run_code` エントリを空の説明・パラメータ説明なしに置換します。`renderSdk` はコンパクト署名を返し、同じ bindings スナップショットの注釈をエージェントごとのスナップショットに保存します。`bindings` / `declaredBindings` は MCP スイッチでフィルタし、`system-prompt/assemble` 後に今回の実際の sections で契約スナップショットを再構築します。
 - `lib/native-registry.js`：公式 `NativeToolRegistry` を継承し、モデルに見える定義の `description: ''` と schema `description` の再帰的剥離を行い、MCP スイッチで `get` / `getAll` をフィルタします。実行コールバックは元の定義のまま保持し、`system-prompt/assemble` 時に `origin` チェーンまたは同名＋パラメータ構造検証で元定義を解決し、契約スナップショット（動作指針を含む、section 名 `tools:native`）を生成します。
 - `lib/tool-contract.js`：`agent/pre-step` で同じステップのスナップショットを読み、ダイジェストが現在表示中の契約と異なる場合、`<tool-contract>` ユーザーメッセージを追加します。置換通知・失効通知をサポートし、`session.surface.replaceGeneration` と組み合わせて圧縮/置換後に再発行します（PTC の section 名は `tools:sdk`、ネイティブは `tools:native`）。
@@ -233,6 +236,7 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 
 - `lib/skills.js` はホストの `skills` サービスを再利用し、公式 `dsh-tool-skill` を読み込みません。これによりスキルカタログと `/name` ロジックの重複を避けます。
 - `lib/skill-tool.js` は `skill` ツールを登録します：スキル名の検証、モデル呼び出し可能・利用可能の確認、`name`、`provider`、`resourceBase`、`content` の返却を行います。
+- `lib/host-policy.js`：`canSwitchHosts` は `execHostPolicy.canSwitchHosts(session)` があればそれを優先し、なければ `toolExecHosts.allowHostSwitch` を読み、どちらもなければ `true` を返します。呼び出しが例外を投げた場合は警告を記録して `false` を返します。`localHostAlias` は `toolExecHosts.localAlias`、`execHostPolicy.localAlias`、`execHosts.localAlias` の順に取得します。`skills.js` / `skill-tool.js` は `usableSkill` と `locatedResourceBase` を共有します。現在のホストがあり切り替えが禁止されている場合、照会に `hostIsOnlyMachine: true` を付け、`resourceBase` なし、`kind: 'url'`、またはディレクトリ host が現在のホストと等しいスキルだけを許可します。ディレクトリ位置は禁止時には `host` を書かず、許可時には元の host を保持し、欠けていればローカル別名で補完します。
 - カタログ注入とスラッシュ展開は `agent/pre-step` で行われます。カタログのダイジェストは SHA-256 ベースで、変化がなければ再注入しません。スキル呼び出しメッセージは水位プラグインが重複排除し末尾へ移動します。
 
 ### トークン水位
@@ -248,15 +252,16 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 - `session/event` の `tool/call`、`tool/ptc-dispatch-start`、`job/registered` を通じて toolCallId と jobId を関連付けます。
 - `jobs.readAt(jobId, cursor, owner)` で出力を差分読み取りしてログに書き込みます。`lossy` 時はマーカーを書き、spill サイドカーファイルをコピーします。
 - `tools/post-execute` 段階で、job の状態、サイドカー、純粋な `run_code` の有無に応じて、ログ通知をツール結果の最初のテキストブロック前に挿入します。
-- `lib/log-cleanup.js` はホワイトリストのファイル名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$` のみを認識し、`<root>/<session>/jobs` だけを走査します。アクティブファイルをスキップしてから削除し、空ディレクトリを回収します。
+- メモリ内の関連表 `logRecords`、`jobPaths`、`pendingCallIds` はそれぞれ最新 4096 件まで保持します。
+- `lib/log-cleanup.js` はホワイトリストのファイル名 `^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$` のみを認識し、`<root>/<session>/jobs` だけを走査します。アクティブファイルをスキップしてから削除し、空ディレクトリを回収します。設定サービスは `scanOwnedLogsAsync` / `clearOwnedLogsAsync` で非同期にスキャンとクリーンアップを行います。
 
 ### 圧縮・設定・国際化
 
-- `lib/compaction.js` は公式 `BasicCompactionEngine` を継承し、`super(ctx, { auto: true })` を自動リスナーの登録にだけ使います。圧力ポリシー、剪定入力、剪定指示、置換フレーミング、手動トランザクションはすべてプラグインが引き受けます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
-- 自動経路は `pressure` と `context-overflow` の 2 種類のトリガーだけを扱います。トリガー前にホストが `toolResultPruner` を提供する場合、古いツール結果を剪定して再測定し、それでもトリガー点に達する場合だけ区間を選びます。手動 `/compact` は圧縮可能な区間全体（保持 0）を選び、メンテナンストランザクションで実行します。
+- lib/compaction.js は FreehandLikeCompactionEngine を定義し、公式公開の CompactionEngine サービスクラスを継承します。自動リスナー（agent/pre-step、agent/status、session/event、agent/request-error、agent/request-finish）は lib/compaction-runtime.js が登録し、ホストの私有 this.config を読み書きしません。圧力ポリシー、剪定入力、剪定指示、置換フレーミング、手動トランザクションはすべてプラグインが引き受けます。自動圧縮スイッチは `freehandLikeSettings.getEngineConfig().auto` で制御され、`compactNow` は自動スイッチの制限を受けません。
+- 自動経路は 5 つのリスナー入口で構成されます。`agent/pre-step` は auto がオンのときモデル切り替えと通常の `pressure` 圧縮を扱います——切り替え時は対象リクエストヘッダーで圧力圧縮を行い、失敗時は元のモデルを保持したまま `MODEL_SWITCH_COMPACTION_FAILED` を投げます。切り替えがない場合は通常の圧力で圧縮をトリガーします。`agent/status`（idle）と `session/event`（`assistant/message`）は `overflowRetries` をクリアします。`agent/request-error` は auto がオンのとき `CONTEXT_WINDOW_EXCEEDED` 復旧を扱います。`agent/request-finish` は `CONTEXT_WINDOW_EXCEEDED` 復旧と `max-tokens` 切り詰め再送の両方を扱い、切り詰め分岐は auto スイッチを確認せず、再送前に `compactIfNeeded` を呼びます（auto オフ時は直接 `null` を返します）。トリガー前にホストが `toolResultPruner` を提供する場合、古いツール結果を剪定して再測定します。圧力経路はトリガー点に達したときだけ区間を選び、コンテキストオーバーフロー復旧は圧縮可能な区間を直接選びます。手動 `/compact` は圧縮可能な区間全体（保持 0）を選び、メンテナンストランザクションで実行します。
 - `lib/compaction-config.js` は対象モデルのウィンドウと出力予約から既定のトリガー、安全余量、要約上限、保持量を計算し、グローバル/モデル別上書きを統合します。保持量はトリガー点から換算され（`floor(トリガー点 × retainRatio)`）、トリガー点未満でなければなりません。モデル別カードが一致する場合、要約モデルが未入力ならそのカードのモデルを使用し、一致するカードがない場合だけグローバルの明示的な要約モデルにフォールバックします。
 - `lib/compaction.js` は `summarize()` 内で選択可能項目の索引を作り、同じ圧縮内で最大 `planRetries` 回の再試行付きでプランを検証し、プラグインが元のメッセージから履歴を組み立てます。`lib/compaction-plan.js` は項目索引、プランの解析/検証、履歴の組み立てを担当します。`lib/compaction-prompt.js` はプラン剪定指示（項目番号/Turn-Step、ツール結果の保持、`summary` 圧縮の指針を含む）と `<session-history>` ラッピングを提供します。`lib/compaction-messages.js` は剪定入力を再構築し要約先を解決します。`lib/compaction-transaction.js` は選択、ロック、トランザクションのコミット/ロールバック、flush を担当し、置換メッセージは `compactCheckpointSource` を持つユーザーメッセージで、剪定後に厳密に小さくなることを検証します。 圧縮リクエストは最新のリクエストヘッダーの `reasoningEffort` があれば引き継ぎ、通常リクエストとキャッシュプレフィックスを揃えます。
-- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `true` になります。プラグインはホスト `BasicCompactionEngine` の `0.8 / 65536 / 0.16` 既定値を使用して圧縮パラメータを解決しなくなりました。
+- `lib/settings.js` は厳格なフィールド検証、要約モデルのペア検証、モデル上書きの一意性検証を行い、`overrides` と `engineConfig` を返します。`auto` が未入力の場合は `true` になります。圧縮パラメータはプラグインがモデル容量と明示された設定から解決します。
 - `lib/settings-service.js` は `freehandLikeSettings` サービス、検証エラーの保持、モデルカタログ/ウィンドウ照会キャッシュ（成功 5 分、失敗 15 秒）、MCP スイッチ照会（`getMcpPolicy`）、ログディレクトリとアクティブログの登録、`loader/volatile-update` によるホットリロードを提供します。
 - `lib/settings-route.js` は `/freehand-like-settings` プレフィックス配下にルートをマウントします。POST のログクリアは `Sec-Fetch-Site` と `Origin`/`Host` の同一オリジンを検査します。
 - `client.js` は `window.__ModuleLoader__` モジュールとして読み込まれ、`settings.section` を登録します。`ctx.configForms` で設定を読み書きし、React で予算バー、モデル上書きカード、検証ヒント、クリーンアップ確認ダイアログを描画します（React がない場合、設定ページは登録されません）。
@@ -278,10 +283,12 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `lib/ptc-registry.js` / `lib/ptc-sdk.js` | PTC コンパクトレジストリ、SDK 署名、契約（動作指針を含む）描画 |
 | `lib/tool-contract.js` | `<tool-contract>` コンテキスト注入と置換通知（PTC `tools:sdk` / ネイティブ `tools:native`） |
 | `lib/skills.js` / `lib/skill-tool.js` | スキルカタログ、スラッシュ呼び出し、`skill` ツール |
+| `lib/host-policy.js` | 実行ホストポリシーとスキル位置の適合 |
 | `lib/meter.js` | トークン水位注入と遅延 runtime-context 処理 |
 | `lib/output-log.js` | 完全なツール出力ログと結果通知 |
 | `lib/log-cleanup.js` | ログ走査、アクティブファイルのスキップ、クリーンアップ |
 | `lib/compaction.js` | コンテキスト剪定圧縮エンジン、自動スイッチ、剪定呼び出し |
+| `lib/compaction-runtime.js` | 自動圧縮リスナーと再試行予算 |
 | `lib/compaction-config.js` | モデルウィンドウ/出力予約から圧縮パラメータを解決 |
 | `lib/compaction-messages.js` | 剪定入力の再構築と要約先の解決 |
 | `lib/compaction-prompt.js` | プラン剪定指示と `<session-history>` ラッピング |
@@ -291,6 +298,8 @@ dsh plugin --profile <profile> add <プラグインディレクトリまたは�
 | `lib/settings.js` / `lib/settings-service.js` / `lib/settings-route.js` | 設定検証、サービス、HTTP ルート |
 | `client.js` | Web 設定ページ |
 | `locale/` | 8 言語のメタデータと設定ページ文言 |
+
+ソースツリーには `client-src/01-runtime.js` から `07-app.js` と `scripts/build-client.mjs` が含まれ、`client.js` を生成します。公開パッケージには `client.js` のみが含まれます。
 
 ## License
 
