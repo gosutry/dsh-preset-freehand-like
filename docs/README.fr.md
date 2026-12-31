@@ -23,6 +23,12 @@ Installez ce répertoire/dépôt depuis la page des plugins DSH ou ajoutez-le à
 dsh plugin --profile <profile> add <répertoire-du-plugin-ou-dépôt>
 ```
 
+Vous pouvez aussi l'installer directement depuis npm par son nom de paquet (sans indiquer de version, la dernière version est installée) :
+
+```bash
+dsh plugin --profile <profile> add dsh-preset-freehand-like
+```
+
 `<profile>` est par exemple `desktop` ou `web`. Après installation et activation, redémarrez ou actualisez DSH, puis, dans une nouvelle session, sélectionnez **Mode Freehand-like** ou **Mode Freehand-like PTC** comme preset d'agent. Le plugin ne modifie pas les autres presets.
 
 ## Comportement réel

@@ -23,6 +23,12 @@ DSH のプラグインページからこのディレクトリ/リポジトリを
 dsh plugin --profile <profile> add <プラグインディレクトリまたはリポジトリ>
 ```
 
+npm からパッケージ名で直接インストールすることもできます（バージョンを指定しない場合は最新版がインストールされます）：
+
+```bash
+dsh plugin --profile <profile> add dsh-preset-freehand-like
+```
+
 `<profile>` は `desktop` や `web` などです。インストールして有効化した後、DSH を再起動または更新し、新規セッションの Agent プリセットで **Freehand 風モード** または **Freehand 風 PTC モード** を選択します。他のプリセットは変更されません。
 
 ## 実際の動作

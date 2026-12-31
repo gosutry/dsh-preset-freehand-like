@@ -23,6 +23,12 @@ Install this directory/repository from the DSH Plugins page, or add it to a prof
 dsh plugin --profile <profile> add <plugin-directory-or-repository>
 ```
 
+You can also install it directly from npm by package name (without a version, the latest version is installed):
+
+```bash
+dsh plugin --profile <profile> add dsh-preset-freehand-like
+```
+
 `<profile>` is e.g. `desktop` or `web`. After installing and enabling, restart or refresh DSH, then select **Freehand-like mode** or **Freehand-like PTC mode** as the Agent preset for a new session. The plugin does not modify other presets.
 
 ## Actual behavior

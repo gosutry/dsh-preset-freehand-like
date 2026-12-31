@@ -23,6 +23,12 @@ DeepSeek Harness（DSH）的极简 Agent 预设插件。启用后，新建会话
 dsh plugin --profile <profile> add <本插件目录或仓库地址>
 ```
 
+也可以直接从 npm 按包名安装（不写版本号时安装最新版）：
+
+```bash
+dsh plugin --profile <profile> add dsh-preset-freehand-like
+```
+
 `<profile>` 例如 `desktop` 或 `web`。安装并启用后重启或刷新 DSH，新建会话时在 Agent 预设中选择 **仿 Freehand 模式** 或 **仿 Freehand PTC 模式**。插件不修改其他预设。
 
 ## 实际效果
